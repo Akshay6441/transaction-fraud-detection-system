@@ -1,0 +1,36 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: fraud-check-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/txndb
+    username: txnuser
+    password: txnpass
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      # "validate" (not "update") on purpose: this service does not own the
+      # table schema — transaction-api-service does. It only reads/writes the
+      # columns it's mapped to, and should never alter the shared table.
+      ddl-auto: validate
+    show-sql: true
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: transaction-fraud-check-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.amex.prep.fraudcheckservice.dto"
+
+app:
+  kafka:
+    topic: transaction-events
+  fraud:
+    high-amount-threshold: 50000
