@@ -1,0 +1,95 @@
+import os
+from contextlib import asynccontextmanager
+
+import xgboost as xgb
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict
+
+MODEL_PATH = os.environ.get("MODEL_PATH", "model.json")
+FRAUD_THRESHOLD = float(os.environ.get("FRAUD_THRESHOLD", "0.5"))
+
+_model = xgb.XGBClassifier()
+_model_loaded = False
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Load the XGBoost model once at startup; clean up (if needed) on shutdown."""
+    global _model_loaded
+    if os.path.exists(MODEL_PATH):
+        _model.load_model(MODEL_PATH)
+        _model_loaded = True
+        print(f"Model loaded from {MODEL_PATH}")
+    else:
+        print(f"WARNING: model not found at {MODEL_PATH}. /score will return 503.")
+    yield
+    # Nothing to clean up for an in-process model, but the yield is required.
+
+
+app = FastAPI(title="Fraud Detection Scoring API", lifespan=lifespan)
+
+
+class Transaction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    Time: float
+    Amount: float
+    V1: float
+    V2: float
+    V3: float
+    V4: float
+    V5: float
+    V6: float
+    V7: float
+    V8: float
+    V9: float
+    V10: float
+    V11: float
+    V12: float
+    V13: float
+    V14: float
+    V15: float
+    V16: float
+    V17: float
+    V18: float
+    V19: float
+    V20: float
+    V21: float
+    V22: float
+    V23: float
+    V24: float
+    V25: float
+    V26: float
+    V27: float
+    V28: float
+
+
+class ScoreResponse(BaseModel):
+    fraud_probability: float
+    is_fraud: bool
+    threshold_used: float
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "model_loaded": _model_loaded}
+
+
+@app.post("/score", response_model=ScoreResponse)
+def score(transaction: Transaction):
+    if not _model_loaded:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Model not loaded. Expected model file at {MODEL_PATH}.",
+        )
+
+    # Feature order must match training: Time, V1-V28, Amount
+    feature_order = ["Time"] + [f"V{i}" for i in range(1, 29)] + ["Amount"]
+    row = [[getattr(transaction, f) for f in feature_order]]
+
+    proba = float(_model.predict_proba(row)[0][1])
+    return ScoreResponse(
+        fraud_probability=round(proba, 4),
+        is_fraud=proba >= FRAUD_THRESHOLD,
+        threshold_used=FRAUD_THRESHOLD,
+    )

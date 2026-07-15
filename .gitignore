@@ -1,24 +1,59 @@
-# Maven build output
+# ── Java / Maven ────────────────────────────────────────────────────────────
 target/
 *.jar
 *.war
 *.class
+.mvn/wrapper/maven-wrapper.jar
 
-# IDE
+# ── IDEs ────────────────────────────────────────────────────────────────────
 .idea/
 *.iml
 .vscode/
 .settings/
 .classpath
 .project
+*.suo
+*.user
 
-# OS files
+# ── OS files ─────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 
-# Logs
+# ── Logs ────────────────────────────────────────────────────────────────────
 *.log
+logs/
 
-# Environment / local overrides
+# ── Environment / local overrides ───────────────────────────────────────────
 .env
+.env.*
 application-local.yml
+
+# ── ML module ───────────────────────────────────────────────────────────────
+ml-module/data/
+ml-module/outputs/
+ml-module/**/__pycache__/
+ml-module/**/*.pyc
+ml-module/**/*.pyo
+
+# ── Python (general) ────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# ── Flutter / Dart ──────────────────────────────────────────────────────────
+fraud_dashboard/.dart_tool/
+fraud_dashboard/build/
+fraud_dashboard/.flutter-plugins
+fraud_dashboard/.flutter-plugins-dependencies
+fraud_dashboard/pubspec.lock
+# Keep pubspec.lock for app reproducibility — comment out the line above
+# if you want deterministic dependency resolution on CI.
+
+# ── Docker ──────────────────────────────────────────────────────────────────
+# Never ignore docker-compose.yml itself, but ignore generated override files
+docker-compose.override.yml
