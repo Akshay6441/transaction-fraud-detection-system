@@ -1,86 +1,486 @@
-# Amex Transaction System — Two-Service Microservices Demo
+# Transaction Fraud Detection System
 
-Two independently deployable Spring Boot services that communicate **only
-through Kafka** — no direct HTTP calls between them, no shared code at
-runtime. This is the pattern used in real payments systems: an API service
-that responds fast, and a separate downstream service that does slower
-processing asynchronously.
+An end-to-end transaction fraud detection platform combining **Spring Boot microservices, Apache Kafka, XGBoost machine learning, FastAPI, AWS Lambda, Docker, PostgreSQL, and Flutter**.
 
+The system separates transaction ingestion from fraud analysis using an event-driven architecture. Transactions are persisted and published to Kafka, where a downstream fraud-check service processes them asynchronously. The ML module provides an XGBoost-based fraud prediction pipeline and exposes trained-model predictions through a FastAPI service.
+
+---
+
+## Architecture
+
+```text
+                              ┌──────────────────────────┐
+                              │       Flutter Dashboard  │
+                              │    Fraud Case Review UI  │
+                              └─────────────┬────────────┘
+                                            │
+                                            ▼
+┌──────────────┐      REST       ┌──────────────────────────┐
+│    Client    │ ──────────────▶ │  Transaction API Service │
+└──────────────┘                 │      Spring Boot         │
+                                 └────────────┬─────────────┘
+                                              │
+                              ┌───────────────┴───────────────┐
+                              │                               │
+                              ▼                               ▼
+                       ┌─────────────┐                  ┌─────────────┐
+                       │ PostgreSQL  │                  │    Kafka    │
+                       │ Transactions│                  │ transaction │
+                       └──────┬──────┘                  │    events   │
+                              │                         └──────┬──────┘
+                              │                                │
+                              │                                ▼
+                              │                  ┌────────────────────────┐
+                              │                  │   Fraud Check Service  │
+                              │                  │      Spring Boot       │
+                              │                  └───────────┬────────────┘
+                              │                              │
+                              └──────────────┬───────────────┘
+                                             ▼
+                                      Transaction Status
+
+
+                 ┌──────────────────────────────────────────┐
+                 │              ML MODULE                   │
+                 │                                          │
+                 │  Credit Card Dataset                     │
+                 │          ↓                               │
+                 │  Data Preparation / Stratified Split     │
+                 │          ↓                               │
+                 │  Logistic Regression Baseline            │
+                 │          ↓                               │
+                 │  XGBoost Fraud Classifier                │
+                 │          ↓                               │
+                 │  PR-AUC / Precision / Recall / F1       │
+                 │          ↓                               │
+                 │  SHAP Explainability                     │
+                 │          ↓                               │
+                 │  FastAPI Prediction Service              │
+                 │          ↓                               │
+                 │  Docker → AWS Lambda / API Gateway       │
+                 └──────────────────────────────────────────┘
 ```
-                          ┌────────────────────────┐
-   Client ──POST──▶       │  transaction-api-service │──save──▶ PostgreSQL
-                          │       (port 8080)        │           (transactions)
-                          └────────────┬─────────────┘               ▲
-                                       │ publish                     │
-                                       ▼                             │
-                              Kafka topic:                           │
-                            "transaction-events"                     │
-                                       │                             │
-                                       ▼                             │
-                          ┌────────────────────────┐                 │
-                          │   fraud-check-service    │──update status─┘
-                          │       (port 8081)        │
-                          └────────────────────────┘
+
+---
+
+## Key Features
+
+* Event-driven transaction processing using **Apache Kafka**
+* Independently deployable **Spring Boot microservices**
+* PostgreSQL transaction persistence
+* XGBoost-based fraud detection model
+* Logistic Regression baseline for model comparison
+* Class-imbalance handling using `scale_pos_weight`
+* Evaluation using **PR-AUC, ROC-AUC, precision, recall, and F1-score**
+* Precision-recall and confusion-matrix visualizations
+* **SHAP**-based model explainability
+* FastAPI REST API for real-time fraud scoring
+* Dockerized ML serving application
+* AWS Lambda deployment using Amazon ECR and API Gateway
+* Flutter dashboard for reviewing flagged transactions and fraud scores
+
+---
+
+# Project Structure
+
+```text
+transaction-fraud-detection-system/
+│
+├── transaction-api-service/
+│   └── Spring Boot REST API
+│
+├── fraud-check-service/
+│   └── Spring Boot Kafka consumer
+│
+├── ml-module/
+│   ├── src/
+│   │   └── train_fraud_model.py
+│   │
+│   ├── serving/
+│   │   ├── app.py
+│   │   ├── lambda_handler.py
+│   │   ├── Dockerfile
+│   │   ├── model.json
+│   │   └── requirements.txt
+│   │
+│   └── README.md
+│
+├── fraud_dashboard/
+│   └── Flutter fraud review dashboard
+│
+├── docker-compose.yml
+└── README.md
 ```
 
-- **transaction-api-service** — owns the REST API and the database schema.
-  Accepts a transaction, saves it as `PENDING`, publishes an event, and
-  returns immediately.
-- **fraud-check-service** — a completely separate Spring Boot app. It only
-  knows how to: consume from Kafka, apply a fraud rule, and update the
-  transaction's status. It has no REST endpoints and no idea the API
-  service exists — it just listens to the topic.
+---
 
-They share one PostgreSQL database in this demo (simplest way to avoid
-building a second API just to update a status field), but they never call
-each other directly. That shared-DB choice is a deliberate trade-off worth
-being able to explain in an interview: the "purer" microservices version
-would give fraud-check-service its own database and have it call back to
-the API service over REST/gRPC to update status — more correct, but more
-moving parts than this demo needs.
+# 1. Transaction API Service
 
-## Prerequisites (install these once)
+The `transaction-api-service` is the entry point for transaction requests.
 
-1. **Java 17** — check with `java -version`
-2. **Maven** — check with `mvn -version` (or use the included `mvnw` wrapper if present, otherwise install Maven)
-3. **Docker Desktop** — needed to run Kafka + Postgres locally
+### Responsibilities
 
-## How to run it, step by step
+* Expose REST endpoints for transactions
+* Validate incoming transaction data
+* Store transactions in PostgreSQL
+* Initially mark transactions as `PENDING`
+* Publish transaction events to Kafka
+* Return a response without waiting for downstream fraud processing
 
-**1. Unzip the project** and open a terminal in the `amex-transaction-system` folder.
+### Technology
 
-**2. Start Kafka + Postgres** (from the top-level folder, where `docker-compose.yml` lives):
+* Java 17
+* Spring Boot
+* Spring Data JPA
+* PostgreSQL
+* Apache Kafka
+* Maven
+
+---
+
+# 2. Fraud Check Service
+
+The `fraud-check-service` is an independently deployable Spring Boot application that consumes transaction events from Kafka.
+
+### Responsibilities
+
+* Consume transaction events
+* Process transactions asynchronously
+* Apply fraud-check logic
+* Update the transaction status
+
+In the current microservices demo, transactions above **₹50,000** are flagged for review.
+
+This service does not expose REST endpoints and does not make direct HTTP calls to the transaction API service.
+
+### Why Kafka?
+
+The asynchronous design allows the transaction API to respond quickly without waiting for downstream fraud processing.
+
+```text
+Transaction API
+      │
+      │ publish event
+      ▼
+    Kafka
+      │
+      │ consume event
+      ▼
+Fraud Check Service
+```
+
+---
+
+# 3. Machine Learning Module
+
+The `ml-module` contains the machine learning pipeline used for fraud detection.
+
+The model is trained using the **Credit Card Fraud Detection dataset from ULB/Kaggle**, containing more than **284K transactions** with a highly imbalanced fraud class.
+
+Dataset:
+
+https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud
+
+Place the downloaded dataset at:
+
+```text
+ml-module/data/creditcard.csv
+```
+
+The dataset itself is not committed to the repository.
+
+---
+
+## ML Pipeline
+
+```text
+Credit Card Transactions
+          │
+          ▼
+      Load Dataset
+          │
+          ▼
+   Stratified Train/Test Split
+          │
+          ├───────────────┐
+          ▼               ▼
+Logistic Regression    XGBoost
+   Baseline             Model
+                          │
+                          ▼
+                Class Imbalance Handling
+                  scale_pos_weight
+                          │
+                          ▼
+                    Model Evaluation
+                          │
+          ┌───────────────┼───────────────┐
+          ▼               ▼               ▼
+        PR-AUC         Precision        Recall
+          │               │               │
+          └───────────────┼───────────────┘
+                          ▼
+                    SHAP Explainability
+                          │
+                          ▼
+                    model.json
+```
+
+---
+
+# 4. Model Training
+
+The training script is located at:
+
+```text
+ml-module/src/train_fraud_model.py
+```
+
+Run:
+
+```bash
+cd ml-module
+python src/train_fraud_model.py --data data/creditcard.csv
+```
+
+The training pipeline:
+
+1. Loads the transaction dataset using Pandas.
+2. Separates the target `Class` column.
+3. Performs a stratified 80/20 train-test split.
+4. Trains a Logistic Regression baseline.
+5. Trains the main XGBoost classifier.
+6. Handles severe class imbalance using `scale_pos_weight`.
+7. Calculates fraud-focused evaluation metrics.
+8. Generates model evaluation plots.
+9. Generates SHAP feature-importance visualizations.
+10. Saves the trained XGBoost model as `model.json`.
+
+---
+
+# 5. Model Evaluation
+
+Because fraudulent transactions represent a very small fraction of the dataset, accuracy is not used as the primary performance metric.
+
+The system evaluates:
+
+* ROC-AUC
+* **PR-AUC**
+* Fraud precision
+* Fraud recall
+* Fraud F1-score
+* Confusion matrix
+* Precision-recall curve
+
+PR-AUC is particularly useful for this problem because it focuses on the performance of the rare positive class.
+
+The trained model can be evaluated against the Logistic Regression baseline to compare performance.
+
+---
+
+# 6. Explainability
+
+The project uses **SHAP** to provide model explainability.
+
+A SHAP summary plot is generated to show which transaction features have the greatest influence on fraud predictions.
+
+Generated artifacts include:
+
+```text
+outputs/
+├── model.json
+├── metrics.json
+├── confusion_matrix.png
+├── precision_recall_curve.png
+└── shap_summary.png
+```
+
+The `outputs/` directory is intentionally excluded from version control.
+
+---
+
+# 7. FastAPI Prediction Service
+
+The trained XGBoost model is served through FastAPI.
+
+The serving application is located at:
+
+```text
+ml-module/serving/app.py
+```
+
+The API exposes:
+
+```text
+GET  /health
+POST /score
+```
+
+### Health Check
+
+```bash
+curl http://localhost:8000/health
+```
+
+### Fraud Scoring
+
+The `/score` endpoint accepts transaction features and returns a fraud probability and fraud decision.
+
+Example:
+
+```json
+{
+  "Time": 406,
+  "Amount": 149.62,
+  "V1": -1.3598,
+  "V2": -0.0727,
+  "V3": 2.5363
+}
+```
+
+The complete request includes the dataset features required by the model, including `Time`, `Amount`, and `V1` through `V28`.
+
+A response contains the model's fraud probability and prediction decision.
+
+---
+
+# 8. Docker
+
+The FastAPI serving application can be containerized using Docker.
+
+Build the image:
+
+```bash
+cd ml-module/serving
+
+docker build -t fraud-detection-api .
+```
+
+Run the container:
+
+```bash
+docker run -p 8000:8000 fraud-detection-api
+```
+
+The API is then available at:
+
+```text
+http://localhost:8000
+```
+
+---
+
+# 9. AWS Deployment
+
+The ML serving application includes an AWS Lambda handler using **Mangum**, allowing the FastAPI application to run in a serverless environment.
+
+Deployment architecture:
+
+```text
+Client
+  │
+  ▼
+API Gateway
+  │
+  ▼
+AWS Lambda
+  │
+  ▼
+FastAPI
+  │
+  ▼
+XGBoost Model
+```
+
+The containerized application can be stored in **Amazon ECR** and deployed to AWS Lambda.
+
+The Lambda handler is located at:
+
+```text
+ml-module/serving/lambda_handler.py
+```
+
+---
+
+# 10. Flutter Fraud Dashboard
+
+The repository also contains a Flutter-based fraud dashboard:
+
+```text
+fraud_dashboard/
+```
+
+The dashboard is designed as a fraud case-review interface for visualizing flagged transactions and fraud scores.
+
+It provides a frontend layer for interacting with the fraud detection workflow and presenting fraud-related information in a user-friendly interface.
+
+---
+
+# 11. Running the Microservices
+
+## Prerequisites
+
+Install:
+
+* Java 17
+* Maven
+* Docker Desktop
+
+Verify:
+
+```bash
+java -version
+mvn -version
+docker --version
+```
+
+---
+
+## Start Kafka and PostgreSQL
+
+From the project root:
 
 ```bash
 docker-compose up -d
 ```
 
-Wait ~15-20 seconds for Kafka to finish starting on first run.
+Wait for Kafka and PostgreSQL to finish starting.
 
-**3. Start the API service** — open a terminal in `transaction-api-service/`:
+---
+
+## Start Transaction API Service
+
+Open a terminal:
 
 ```bash
 cd transaction-api-service
 mvn spring-boot:run
 ```
 
-Leave this running. It listens on `http://localhost:8080`.
+The API runs on:
 
-**4. Start the fraud-check service** — open a **second, separate terminal** in `fraud-check-service/`:
+```text
+http://localhost:8080
+```
+
+---
+
+## Start Fraud Check Service
+
+Open a second terminal:
 
 ```bash
 cd fraud-check-service
 mvn spring-boot:run
 ```
 
-Leave this running too. It listens on `http://localhost:8081` (though it has
-no endpoints — it's purely a Kafka consumer working in the background).
+The service runs as a Kafka consumer and processes transaction events in the background.
 
-You now have two independent JVM processes running side by side, talking
-only through Kafka. This is the part worth screen-recording or screenshotting
-for your portfolio/README — two terminals, two services, one event stream.
+---
 
-**5. Test it** — from a third terminal:
+# 12. Test a Transaction
+
+Send a transaction:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/transactions \
@@ -93,45 +493,127 @@ curl -X POST http://localhost:8080/api/v1/transactions \
   }'
 ```
 
-Copy the `id` from the response, then check its status a moment later:
+The transaction is initially stored as:
+
+```text
+PENDING
+```
+
+The API publishes a transaction event to Kafka.
+
+The fraud-check service consumes the event and applies the fraud rule.
+
+For the current demo:
+
+```text
+Amount > ₹50,000
+        ↓
+FLAGGED_FOR_REVIEW
+```
+
+Check the transaction:
 
 ```bash
 curl http://localhost:8080/api/v1/transactions/{id}
 ```
 
-You should see it flip from `PENDING` to `FLAGGED_FOR_REVIEW` (amounts over
-50,000 are flagged) — and you'll see log lines in the **fraud-check-service**
-terminal showing it consumed the event and made the decision, completely
-separately from the API service.
+---
 
-**6. Run the tests for each service:**
+# 13. Run Tests
+
+Transaction API:
 
 ```bash
-cd transaction-api-service && mvn test
-cd ../fraud-check-service && mvn test
+cd transaction-api-service
+mvn test
 ```
 
-**7. Stop everything when done:**
+Fraud Check Service:
+
+```bash
+cd fraud-check-service
+mvn test
+```
+
+---
+
+# 14. Stop the Infrastructure
+
+Stop Kafka and PostgreSQL:
 
 ```bash
 docker-compose down
 ```
 
-(Ctrl+C in each service's terminal to stop the Spring Boot apps.)
+Stop the Spring Boot services with:
 
-## Pushing to GitHub
+```text
+Ctrl + C
+```
 
-Push the whole `amex-transaction-system` folder as one repo with this README
-at the root — it reads clearly as "two services, one event contract,"
-which is the story you want to tell in an interview.
+---
 
-## Talking points for interviews
+# Technology Stack
 
-- Why async: the API responds immediately instead of blocking on fraud
-  checks — same reasoning real payment systems use to keep checkout fast.
-- Why one shared DB here (a deliberate simplification) vs. the "correct"
-  version (separate DB per service + a callback API) — be ready to describe
-  both and why you chose the simpler one for this demo.
-- The event contract (`TransactionEvent`) is duplicated in both services on
-  purpose — in production this would be a shared schema (Avro/Protobuf +
-  schema registry) so both sides can't drift out of sync silently.
+| Category         | Technologies                        |
+| ---------------- | ----------------------------------- |
+| Backend          | Java, Spring Boot, Python, FastAPI  |
+| Machine Learning | XGBoost, Scikit-learn, SHAP         |
+| Data Processing  | Pandas, NumPy                       |
+| Messaging        | Apache Kafka                        |
+| Database         | PostgreSQL                          |
+| Frontend         | Flutter                             |
+| Cloud            | AWS Lambda, Amazon ECR, API Gateway |
+| DevOps           | Docker, Docker Compose              |
+| Build Tools      | Maven                               |
+| API              | REST                                |
+
+---
+
+# Design Decisions
+
+## Why asynchronous processing?
+
+Fraud checks can involve additional processing and should not necessarily block the initial transaction request.
+
+Kafka allows the transaction API to publish an event and return quickly while the downstream fraud service processes the event asynchronously.
+
+## Why is PostgreSQL shared?
+
+For this demonstration, both services use the same PostgreSQL database to keep the implementation simple.
+
+A stricter microservices architecture would give each service its own database and communicate through APIs or additional events.
+
+This project intentionally keeps the shared database as a simplification while demonstrating the important event-driven communication pattern.
+
+## Why use PR-AUC?
+
+The dataset contains a very small percentage of fraudulent transactions.
+
+A model that predicts almost every transaction as legitimate can achieve extremely high accuracy while still being poor at detecting fraud.
+
+PR-AUC therefore provides a more meaningful measurement of performance on the minority fraud class.
+
+## Why XGBoost?
+
+XGBoost provides strong performance on structured/tabular data and supports class-imbalance handling through `scale_pos_weight`.
+
+A Logistic Regression model is also trained as a baseline to provide a simpler reference point.
+
+---
+
+# Future Improvements
+
+Potential improvements include:
+
+* Replace the rule-based fraud-check service with the deployed ML scoring service.
+* Give each microservice its own database.
+* Introduce Avro or Protobuf schemas with a schema registry for Kafka events.
+* Add authentication and authorization to the prediction API.
+* Add model versioning and monitoring.
+* Add automated ML retraining pipelines.
+* Add Kafka dead-letter queues for failed events.
+* Add Prometheus/Grafana monitoring for the microservices.
+* Deploy the complete event-driven system to AWS.
+
+---
