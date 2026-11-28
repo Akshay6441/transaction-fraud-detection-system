@@ -5,10 +5,10 @@ Trains and evaluates a fraud detection model on imbalanced transaction data.
 
 Dataset: Kaggle "Credit Card Fraud Detection" (ULB) dataset
 Download: https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud
-Place the CSV as: data/creditcard.csv (relative to this script)
+Place the CSV as: ml-module/data/creditcard.csv
 
-Usage:
-    python train_fraud_model.py --data data/creditcard.csv
+Usage (from the ml-module directory):
+    python src/train_fraud_model.py --data data/creditcard.csv
 
 Outputs (written to ./outputs/):
     - model.json               (trained XGBoost model)

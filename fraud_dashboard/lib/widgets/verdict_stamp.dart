@@ -91,7 +91,7 @@ class _VerdictStampState extends State<VerdictStamp>
               ),
             ),
             Text(
-              '${(widget.probability * 100).toStringAsFixed(1)}% CONF.',
+              '${(widget.probability * 100).toStringAsFixed(1)}% RISK',
               style: DeskType.mono(
                 size: 10,
                 weight: FontWeight.w600,

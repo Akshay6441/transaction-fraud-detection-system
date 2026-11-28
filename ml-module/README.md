@@ -1,13 +1,47 @@
 # ML Module
 
-This module contains machine learning assets for the fraud detection system.
+Trains the XGBoost fraud model and serves it with FastAPI. Use Python 3.11.
 
-Structure:
+## Structure
+
 - `data/` - gitignored; place `creditcard.csv` here
-- `src/` - training scripts and ML code
-- `outputs/` - gitignored; model artifacts, metrics, and plots
+- `src/` - training script
+- `outputs/` - gitignored; model, metrics and plots
+- `serving/` - FastAPI app, Dockerfiles, tests and the served `model.json`
 
-## Usage
+## Train
 
-1. Place the dataset in `ml-module/data/creditcard.csv`
-2. Run the training script in `ml-module/src/train_fraud_model.py`
+From `ml-module/`:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python src/train_fraud_model.py --data data/creditcard.csv
+```
+
+To serve the new model, copy `outputs/model.json` to `serving/model.json`.
+
+## Serve
+
+From `ml-module/serving/`:
+
+```bash
+pip install -r requirements.txt
+uvicorn app:app --port 8000
+```
+
+Interactive API docs: http://localhost:8000/docs
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MODEL_PATH` | `model.json` next to `app.py` | Model file |
+| `FRAUD_THRESHOLD` | `0.5` | Probability at which `is_fraud` is true |
+| `CORS_ALLOW_ORIGINS` | `*` | Comma-separated allowed browser origins |
+
+## Test
+
+```bash
+pip install -r requirements-dev.txt
+pytest tests
+```

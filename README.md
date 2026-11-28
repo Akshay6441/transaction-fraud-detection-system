@@ -9,12 +9,6 @@ The system separates transaction ingestion from fraud analysis using an event-dr
 ## Architecture
 
 ```text
-                              ┌──────────────────────────┐
-                              │       Flutter Dashboard  │
-                              │    Fraud Case Review UI  │
-                              └─────────────┬────────────┘
-                                            │
-                                            ▼
 ┌──────────────┐      REST       ┌──────────────────────────┐
 │    Client    │ ──────────────▶ │  Transaction API Service │
 └──────────────┘                 │      Spring Boot         │
@@ -59,6 +53,8 @@ The system separates transaction ingestion from fraud analysis using an event-dr
                  │          ↓                               │
                  │  Docker → AWS Lambda / API Gateway       │
                  └──────────────────────────────────────────┘
+
+  Flutter Dashboard ──▶ FastAPI /score (ML module)
 ```
 
 ---
@@ -240,6 +236,7 @@ Run:
 
 ```bash
 cd ml-module
+pip install -r requirements.txt
 python src/train_fraud_model.py --data data/creditcard.csv
 ```
 
@@ -353,7 +350,7 @@ Build the image:
 ```bash
 cd ml-module/serving
 
-docker build -t fraud-detection-api .
+docker build -f Dockerfile.local -t fraud-detection-api .
 ```
 
 Run the container:
@@ -367,6 +364,10 @@ The API is then available at:
 ```text
 http://localhost:8000
 ```
+
+---
+
+`Dockerfile.local` runs a normal web server. The default `Dockerfile` builds the AWS Lambda image.
 
 ---
 
@@ -412,7 +413,7 @@ fraud_dashboard/
 
 The dashboard is designed as a fraud case-review interface for visualizing flagged transactions and fraud scores.
 
-It provides a frontend layer for interacting with the fraud detection workflow and presenting fraud-related information in a user-friendly interface.
+It sends demo cases to the FastAPI `/score` endpoint. It does not read from the Spring Boot transaction API. See `fraud_dashboard/README.md` for setup.
 
 ---
 

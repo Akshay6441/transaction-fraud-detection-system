@@ -24,8 +24,12 @@ class FraudApiException implements Exception {
 }
 
 class FraudApi {
-  static const String baseUrl =
-      'https://0fearpzjm2.execute-api.us-east-1.amazonaws.com/prod';
+  /// Override with: flutter run --dart-define=FRAUD_API_URL=http://localhost:8000
+  static const String baseUrl = String.fromEnvironment(
+    'FRAUD_API_URL',
+    defaultValue:
+        'https://0fearpzjm2.execute-api.us-east-1.amazonaws.com/prod',
+  );
 
   static Future<ScoreResult> score(CaseTransaction tx) async {
     final uri = Uri.parse('$baseUrl/score');

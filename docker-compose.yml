@@ -46,6 +46,12 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
 
   # ---------------------------------------------------------------------------
   # Application services (optional).
@@ -59,8 +65,10 @@ services:
     container_name: txn-api
     profiles: ["apps"]
     depends_on:
-      - postgres
-      - kafka
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
     ports:
       - "8080:8080"
     environment:
@@ -77,8 +85,14 @@ services:
     container_name: txn-fraud
     profiles: ["apps"]
     depends_on:
-      - postgres
-      - kafka
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      # The API service creates the "transactions" table this service validates.
+      # restart: on-failure covers the short window before the table exists.
+      transaction-api-service:
+        condition: service_started
     ports:
       - "8081:8081"
     environment:

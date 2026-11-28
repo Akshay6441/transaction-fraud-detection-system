@@ -3,9 +3,17 @@ from contextlib import asynccontextmanager
 
 import xgboost as xgb
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict
 
-MODEL_PATH = os.environ.get("MODEL_PATH", "model.json")
+# Default to the model next to this file, so the app works from any directory.
+MODEL_PATH = os.environ.get(
+    "MODEL_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "model.json")
+)
+# Comma-separated list of browser origins allowed to call the API.
+CORS_ALLOW_ORIGINS = [
+    o.strip() for o in os.environ.get("CORS_ALLOW_ORIGINS", "*").split(",") if o.strip()
+]
 FRAUD_THRESHOLD = float(os.environ.get("FRAUD_THRESHOLD", "0.5"))
 
 _model = xgb.XGBClassifier()
@@ -27,6 +35,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Fraud Detection Scoring API", lifespan=lifespan)
+
+# Needed for the Flutter web dashboard, which calls this API from a browser.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ALLOW_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 
 class Transaction(BaseModel):

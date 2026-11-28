@@ -49,9 +49,11 @@ Map<String, double> _v(List<double> values) {
   return {for (var i = 0; i < 28; i++) 'V${i + 1}': values[i]};
 }
 
-/// Sample cases drawn from the ULB Credit Card Fraud Detection dataset.
-/// CF-1001 / CF-1003 / CF-1005 are typical legitimate transactions.
-/// CF-1002 / CF-1004 have feature signatures associated with fraud.
+/// Demo cases in the ULB Credit Card Fraud Detection feature format.
+/// CF-1001 / CF-1002 carry full-precision values in the dataset's style.
+/// CF-1003 to CF-1005 are rounded, illustrative values, not verified rows.
+/// CF-1001 / CF-1003 / CF-1005 are meant to look legitimate and
+/// CF-1002 / CF-1004 suspicious; the model decides the actual verdict.
 final List<CaseTransaction> samplePool = [
   CaseTransaction(
     caseId: 'CF-1001',

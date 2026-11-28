@@ -19,6 +19,12 @@ public class TransactionProducer {
 
     public void publish(TransactionEvent event) {
         log.info("Publishing transaction event [{}] to topic [{}]", event.getTransactionId(), topic);
-        kafkaTemplate.send(topic, event.getTransactionId(), event);
+        kafkaTemplate.send(topic, event.getTransactionId(), event)
+                .whenComplete((result, ex) -> {
+                    if (ex != null) {
+                        log.error("Failed to publish transaction event [{}]; it will stay PENDING",
+                                event.getTransactionId(), ex);
+                    }
+                });
     }
 }

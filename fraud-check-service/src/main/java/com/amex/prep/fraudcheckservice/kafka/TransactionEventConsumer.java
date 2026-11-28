@@ -28,6 +28,12 @@ public class TransactionEventConsumer {
 
         transactionRecordRepository.findById(event.getTransactionId()).ifPresentOrElse(
                 record -> {
+                    // Kafka can redeliver an event; never overwrite an earlier decision.
+                    if (record.getStatus() != TransactionStatus.PENDING) {
+                        log.info("Transaction [{}] is already {}, skipping",
+                                event.getTransactionId(), record.getStatus());
+                        return;
+                    }
                     record.setStatus(decision);
                     record.setReviewedAt(Instant.now());
                     transactionRecordRepository.save(record);

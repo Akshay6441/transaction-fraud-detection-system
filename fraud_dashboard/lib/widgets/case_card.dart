@@ -28,6 +28,14 @@ class _CaseCardState extends State<CaseCard> {
     _submitToDesk();
   }
 
+  void _retry() {
+    setState(() {
+      _status = CaseStatus.pending;
+      _error = null;
+    });
+    _submitToDesk();
+  }
+
   Future<void> _submitToDesk() async {
     try {
       final result = await FraudApi.score(widget.tx);
@@ -155,6 +163,13 @@ class _CaseCardState extends State<CaseCard> {
               'DESK OFFLINE',
               textAlign: TextAlign.center,
               style: DeskType.mono(size: 9, color: DeskColors.stampRed),
+            ),
+            Tooltip(
+              message: _error ?? '',
+              child: TextButton(
+                onPressed: _retry,
+                child: Text('RETRY', style: DeskType.mono(size: 10)),
+              ),
             ),
           ],
         );

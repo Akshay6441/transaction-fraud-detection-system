@@ -75,6 +75,24 @@ class TransactionControllerTest {
     }
 
     @Test
+    void createTransaction_returns400_whenCurrencyInvalid() throws Exception {
+        mockMvc.perform(post("/api/v1/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cardHolderName\":\"Akshay\",\"merchantName\":\"Bazaar\","
+                                + "\"amount\":100,\"currency\":\"rupees\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.currency").exists());
+    }
+
+    @Test
+    void createTransaction_returns400_whenJsonMalformed() throws Exception {
+        mockMvc.perform(post("/api/v1/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not json"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void getTransaction_returns200_whenFound() throws Exception {
         Transaction existing = Transaction.builder()
                 .id("txn-2")
