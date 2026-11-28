@@ -1,7 +1,9 @@
 package com.amex.prep.transactionservice.service;
 
+import com.amex.prep.transactionservice.dto.ReviewRequest;
 import com.amex.prep.transactionservice.dto.TransactionEvent;
 import com.amex.prep.transactionservice.dto.TransactionRequest;
+import com.amex.prep.transactionservice.exception.InvalidReviewStateException;
 import com.amex.prep.transactionservice.exception.TransactionNotFoundException;
 import com.amex.prep.transactionservice.kafka.TransactionProducer;
 import com.amex.prep.transactionservice.model.Transaction;
@@ -49,6 +51,24 @@ public class TransactionService {
     public Transaction getTransaction(String id) {
         return transactionRepository.findById(id)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
+    }
+
+    public List<Transaction> getTransactionsByStatus(TransactionStatus status) {
+        return transactionRepository.findByStatusOrderByCreatedAtDesc(status);
+    }
+
+    public Transaction reviewTransaction(String id, ReviewRequest.Decision decision) {
+        int updated = transactionRepository.updateStatusIfCurrent(
+                id,
+                TransactionStatus.FLAGGED_FOR_REVIEW,
+                TransactionStatus.valueOf(decision.name()),
+                Instant.now());
+
+        Transaction transaction = getTransaction(id);
+        if (updated == 0) {
+            throw new InvalidReviewStateException(id, transaction.getStatus());
+        }
+        return transaction;
     }
 
     public List<Transaction> getAllTransactions() {

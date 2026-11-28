@@ -1,7 +1,9 @@
 package com.amex.prep.transactionservice.controller;
 
+import com.amex.prep.transactionservice.dto.ReviewRequest;
 import com.amex.prep.transactionservice.dto.TransactionRequest;
 import com.amex.prep.transactionservice.model.Transaction;
+import com.amex.prep.transactionservice.model.TransactionStatus;
 import com.amex.prep.transactionservice.service.TransactionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +32,16 @@ public class TransactionController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Transaction>> getAllTransactions() {
-        return ResponseEntity.ok(transactionService.getAllTransactions());
+    public ResponseEntity<List<Transaction>> getAllTransactions(
+            @RequestParam(name = "status", required = false) TransactionStatus status) {
+        return ResponseEntity.ok(status == null
+                ? transactionService.getAllTransactions()
+                : transactionService.getTransactionsByStatus(status));
+    }
+
+    @PatchMapping("/{id}/review")
+    public ResponseEntity<Transaction> reviewTransaction(@PathVariable("id") String id,
+                                                         @Valid @RequestBody ReviewRequest request) {
+        return ResponseEntity.ok(transactionService.reviewTransaction(id, request.getDecision()));
     }
 }

@@ -1,6 +1,8 @@
 package com.amex.prep.transactionservice.controller;
 
+import com.amex.prep.transactionservice.dto.ReviewRequest;
 import com.amex.prep.transactionservice.dto.TransactionRequest;
+import com.amex.prep.transactionservice.exception.InvalidReviewStateException;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
 import com.amex.prep.transactionservice.service.TransactionService;
@@ -89,6 +91,44 @@ class TransactionControllerTest {
         mockMvc.perform(post("/api/v1/transactions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{not json"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void review_returns200_withDecision() throws Exception {
+        Transaction approved = Transaction.builder().id("txn-3").status(TransactionStatus.APPROVED).build();
+        when(transactionService.reviewTransaction("txn-3", ReviewRequest.Decision.APPROVED))
+                .thenReturn(approved);
+
+        mockMvc.perform(patch("/api/v1/transactions/txn-3/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"APPROVED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
+    void review_returns400_forDecisionNotAllowed() throws Exception {
+        mockMvc.perform(patch("/api/v1/transactions/txn-3/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"PENDING\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void review_returns409_whenNotFlagged() throws Exception {
+        when(transactionService.reviewTransaction("txn-4", ReviewRequest.Decision.REJECTED))
+                .thenThrow(new InvalidReviewStateException("txn-4", TransactionStatus.APPROVED));
+
+        mockMvc.perform(patch("/api/v1/transactions/txn-4/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\":\"REJECTED\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void list_returns400_forUnknownStatus() throws Exception {
+        mockMvc.perform(get("/api/v1/transactions").param("status", "WRONG"))
                 .andExpect(status().isBadRequest());
     }
 

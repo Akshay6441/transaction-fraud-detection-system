@@ -518,6 +518,25 @@ Check the transaction:
 curl http://localhost:8080/api/v1/transactions/{id}
 ```
 
+## Review flagged transactions
+
+List the cases waiting for review:
+
+```bash
+curl "http://localhost:8080/api/v1/transactions?status=FLAGGED_FOR_REVIEW"
+```
+
+Approve or reject one:
+
+```bash
+curl -X PATCH http://localhost:8080/api/v1/transactions/{id}/review \
+  -H "Content-Type: application/json" \
+  -d '{"decision": "APPROVED"}'
+```
+
+`decision` is `APPROVED` or `REJECTED`. A transaction that is not flagged returns `409 Conflict`.
+This endpoint has no authentication yet, so do not expose it publicly.
+
 ---
 
 # 13. Run Tests

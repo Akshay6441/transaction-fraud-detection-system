@@ -1,7 +1,30 @@
 package com.amex.prep.transactionservice.repository;
 
 import com.amex.prep.transactionservice.model.Transaction;
+import com.amex.prep.transactionservice.model.TransactionStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
 
 public interface TransactionRepository extends JpaRepository<Transaction, String> {
+
+    List<Transaction> findByStatusOrderByCreatedAtDesc(TransactionStatus status);
+
+    /**
+     * Updates only if the status still matches, so two reviewers cannot both decide.
+     * Returns the number of rows changed (0 or 1).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("update Transaction t set t.status = :decision, t.reviewedAt = :reviewedAt "
+            + "where t.id = :id and t.status = :expected")
+    int updateStatusIfCurrent(@Param("id") String id,
+                              @Param("expected") TransactionStatus expected,
+                              @Param("decision") TransactionStatus decision,
+                              @Param("reviewedAt") Instant reviewedAt);
 }
