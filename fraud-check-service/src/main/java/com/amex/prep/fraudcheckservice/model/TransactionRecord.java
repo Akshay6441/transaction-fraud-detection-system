@@ -8,7 +8,7 @@ import java.time.Instant;
 
 /**
  * Deliberately maps only the columns this service needs to read/update
- * (id, status, reviewedAt) on the shared "transactions" table. It does NOT
+ * (id, status and scoring results) on the shared "transactions" table. It does NOT
  * own the full transaction schema — that belongs to transaction-api-service.
  * This keeps the coupling to "just enough to do the fraud-check job."
  */
@@ -25,5 +25,11 @@ public class TransactionRecord {
     @Column(nullable = false)
     private TransactionStatus status;
 
-    private Instant reviewedAt;
+    private Double riskScore;
+
+    private String decisionSource;
+
+    private String decisionReason;
+
+    private Instant scoredAt;
 }

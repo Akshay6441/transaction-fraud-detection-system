@@ -41,4 +41,20 @@ public class Transaction {
     private Instant createdAt;
 
     private Instant reviewedAt;
+
+    private String createdBy;
+
+    /** Model fraud probability; null when only the rule was applied. */
+    private Double riskScore;
+
+    private String decisionSource;
+
+    private String decisionReason;
+
+    private Instant scoredAt;
+
+    private String reviewedBy;
+
+    @Column(length = 500)
+    private String reviewNote;
 }

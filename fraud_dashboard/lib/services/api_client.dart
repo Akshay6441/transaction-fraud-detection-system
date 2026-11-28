@@ -1,0 +1,107 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../models/transaction.dart';
+
+class ApiException implements Exception {
+  final String message;
+  ApiException(this.message);
+  @override
+  String toString() => message;
+}
+
+class ApiClient {
+  /// Override with: --dart-define=API_URL=https://your-api.example.com
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'API_URL',
+    defaultValue: 'http://localhost:8080',
+  );
+
+  final String baseUrl;
+  final String username;
+  final String _authorization;
+  final http.Client _http;
+  List<String> roles = const [];
+
+  ApiClient({
+    required this.username,
+    required String password,
+    this.baseUrl = defaultBaseUrl,
+    http.Client? client,
+  })  : _authorization =
+            'Basic ${base64Encode(utf8.encode('$username:$password'))}',
+        _http = client ?? http.Client();
+
+  bool get isAdmin => roles.contains('ADMIN');
+
+  Future<void> signIn() async {
+    final json = await _send('GET', '/api/v1/auth/me');
+    roles = List<String>.from(json['roles'] as List);
+  }
+
+  Future<Stats> stats() async =>
+      Stats.fromJson(await _send('GET', '/api/v1/transactions/stats'));
+
+  Future<TxnPage> search({String? status, String query = '', int page = 0}) async {
+    final params = <String, String>{
+      'page': '$page',
+      'size': '10',
+      if (status != null) 'status': status,
+      if (query.isNotEmpty) 'q': query,
+    };
+    final path = Uri(path: '/api/v1/transactions/search', queryParameters: params);
+    return TxnPage.fromJson(await _send('GET', path.toString()));
+  }
+
+  Future<Txn> get(String id) async =>
+      Txn.fromJson(await _send('GET', '/api/v1/transactions/$id'));
+
+  Future<Txn> create(Map<String, dynamic> body) async =>
+      Txn.fromJson(await _send('POST', '/api/v1/transactions', body));
+
+  Future<Txn> review(String id, String decision, String note) async =>
+      Txn.fromJson(await _send('PATCH', '/api/v1/transactions/$id/review', {
+        'decision': decision,
+        if (note.isNotEmpty) 'note': note,
+      }));
+
+  Future<Map<String, dynamic>> _send(String method, String path,
+      [Map<String, dynamic>? body]) async {
+    final http.Response response;
+    try {
+      final request = http.Request(method, Uri.parse('$baseUrl$path'));
+      request.headers['Authorization'] = _authorization;
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(body);
+      }
+      response = await http.Response.fromStream(
+        await _http.send(request).timeout(const Duration(seconds: 15)),
+      );
+    } catch (e) {
+      throw ApiException('Could not reach the server at $baseUrl');
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    }
+    throw ApiException(_errorMessage(response));
+  }
+
+  String _errorMessage(http.Response response) {
+    switch (response.statusCode) {
+      case 401:
+        return 'Wrong username or password';
+      case 403:
+        return 'Your role does not allow this action';
+      case 429:
+        return 'Too many requests. Wait a minute and try again';
+    }
+    try {
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final errors = json['errors'] as Map<String, dynamic>?;
+      if (errors != null) return errors.values.join('\n');
+      return json['message'] as String;
+    } catch (_) {
+      return 'Request failed (${response.statusCode})';
+    }
+  }
+}

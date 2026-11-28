@@ -1,8 +1,9 @@
+import hmac
 import os
 from contextlib import asynccontextmanager
 
 import xgboost as xgb
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict
 
@@ -12,9 +13,18 @@ MODEL_PATH = os.environ.get(
 )
 # Comma-separated list of browser origins allowed to call the API.
 CORS_ALLOW_ORIGINS = [
-    o.strip() for o in os.environ.get("CORS_ALLOW_ORIGINS", "*").split(",") if o.strip()
+    o.strip() for o in os.environ.get("CORS_ALLOW_ORIGINS", "http://localhost:5000").split(",") if o.strip()
 ]
 FRAUD_THRESHOLD = float(os.environ.get("FRAUD_THRESHOLD", "0.5"))
+
+# When set, /score requires this value in the X-API-Key header.
+API_KEY = os.environ.get("API_KEY", "")
+
+
+def require_api_key(x_api_key: str = Header(default="")):
+    if API_KEY and not hmac.compare_digest(x_api_key.encode(), API_KEY.encode()):
+        raise HTTPException(status_code=401, detail="Missing or invalid API key.")
+
 
 _model = xgb.XGBClassifier()
 _model_loaded = False
@@ -36,12 +46,12 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Fraud Detection Scoring API", lifespan=lifespan)
 
-# Needed for the Flutter web dashboard, which calls this API from a browser.
+# Only needed if a browser app calls this API directly.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ALLOW_ORIGINS,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 
@@ -91,7 +101,7 @@ def health():
     return {"status": "ok", "model_loaded": _model_loaded}
 
 
-@app.post("/score", response_model=ScoreResponse)
+@app.post("/score", response_model=ScoreResponse, dependencies=[Depends(require_api_key)])
 def score(transaction: Transaction):
     if not _model_loaded:
         raise HTTPException(

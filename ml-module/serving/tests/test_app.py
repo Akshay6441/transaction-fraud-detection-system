@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import app as app_module  # noqa: E402
 from app import app  # noqa: E402
 
 FEATURES = ["Time"] + [f"V{i}" for i in range(1, 29)] + ["Amount"]
@@ -52,3 +53,10 @@ def test_cors_preflight_is_allowed(client):
     )
     assert response.status_code == 200
     assert "access-control-allow-origin" in response.headers
+
+
+def test_score_requires_api_key_when_configured(client, monkeypatch):
+    monkeypatch.setattr(app_module, "API_KEY", "secret")
+    assert client.post("/score", json=payload()).status_code == 401
+    ok = client.post("/score", json=payload(), headers={"X-API-Key": "secret"})
+    assert ok.status_code == 200

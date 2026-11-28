@@ -5,6 +5,7 @@ import com.amex.prep.fraudcheckservice.model.TransactionRecord;
 import com.amex.prep.fraudcheckservice.model.TransactionStatus;
 import com.amex.prep.fraudcheckservice.repository.TransactionRecordRepository;
 import com.amex.prep.fraudcheckservice.service.FraudCheckService;
+import com.amex.prep.fraudcheckservice.service.FraudDecision;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,14 +35,15 @@ class TransactionEventConsumerTest {
     private TransactionEventConsumer consumer;
 
     private final TransactionEvent event = new TransactionEvent(
-            "txn-1", "Akshay", "Diwali Bazaar", new BigDecimal("75000"), "INR", Instant.now());
+            "txn-1", "Akshay", "Diwali Bazaar", new BigDecimal("75000"), "INR", Instant.now(), null);
 
     private TransactionRecord recordWith(TransactionStatus status) {
         TransactionRecord record = new TransactionRecord();
         record.setId("txn-1");
         record.setStatus(status);
         when(repository.findById("txn-1")).thenReturn(Optional.of(record));
-        when(fraudCheckService.evaluate(event)).thenReturn(TransactionStatus.FLAGGED_FOR_REVIEW);
+        when(fraudCheckService.evaluate(event)).thenReturn(
+                new FraudDecision(TransactionStatus.FLAGGED_FOR_REVIEW, null, "RULE", "test"));
         return record;
     }
 
@@ -52,7 +54,7 @@ class TransactionEventConsumerTest {
         consumer.consume(event);
 
         assertThat(record.getStatus()).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
-        assertThat(record.getReviewedAt()).isNotNull();
+        assertThat(record.getScoredAt()).isNotNull();
         verify(repository).save(record);
     }
 

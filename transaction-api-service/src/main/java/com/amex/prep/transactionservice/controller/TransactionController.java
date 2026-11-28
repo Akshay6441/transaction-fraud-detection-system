@@ -1,6 +1,8 @@
 package com.amex.prep.transactionservice.controller;
 
+import com.amex.prep.transactionservice.dto.PageResponse;
 import com.amex.prep.transactionservice.dto.ReviewRequest;
+import com.amex.prep.transactionservice.dto.StatsResponse;
 import com.amex.prep.transactionservice.dto.TransactionRequest;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
@@ -11,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 
 @RestController
@@ -21,13 +24,28 @@ public class TransactionController {
     private final TransactionService transactionService;
 
     @PostMapping
-    public ResponseEntity<Transaction> createTransaction(@Valid @RequestBody TransactionRequest request) {
-        Transaction created = transactionService.createTransaction(request);
+    public ResponseEntity<Transaction> createTransaction(@Valid @RequestBody TransactionRequest request,
+                                                         Principal principal) {
+        Transaction created = transactionService.createTransaction(request, principal.getName());
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
+    @GetMapping("/search")
+    public PageResponse<Transaction> search(
+            @RequestParam(name = "status", required = false) TransactionStatus status,
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        return transactionService.search(status, q, page, size);
+    }
+
+    @GetMapping("/stats")
+    public StatsResponse stats() {
+        return transactionService.stats();
+    }
+
     @GetMapping("/{id}")
-    public ResponseEntity<Transaction> getTransaction(@PathVariable String id) {
+    public ResponseEntity<Transaction> getTransaction(@PathVariable("id") String id) {
         return ResponseEntity.ok(transactionService.getTransaction(id));
     }
 
@@ -41,7 +59,9 @@ public class TransactionController {
 
     @PatchMapping("/{id}/review")
     public ResponseEntity<Transaction> reviewTransaction(@PathVariable("id") String id,
-                                                         @Valid @RequestBody ReviewRequest request) {
-        return ResponseEntity.ok(transactionService.reviewTransaction(id, request.getDecision()));
+                                                         @Valid @RequestBody ReviewRequest request,
+                                                         Principal principal) {
+        return ResponseEntity.ok(transactionService.reviewTransaction(
+                id, request.getDecision(), principal.getName(), request.getNote()));
     }
 }

@@ -37,7 +37,8 @@ Interactive API docs: http://localhost:8000/docs
 |---|---|---|
 | `MODEL_PATH` | `model.json` next to `app.py` | Model file |
 | `FRAUD_THRESHOLD` | `0.5` | Probability at which `is_fraud` is true |
-| `CORS_ALLOW_ORIGINS` | `*` | Comma-separated allowed browser origins |
+| `CORS_ALLOW_ORIGINS` | `http://localhost:5000` | Comma-separated allowed browser origins |
+| `API_KEY` | empty (open) | When set, `/score` requires the `X-API-Key` header |
 
 ## Test
 

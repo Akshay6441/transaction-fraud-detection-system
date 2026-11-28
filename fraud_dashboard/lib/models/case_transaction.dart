@@ -27,6 +27,9 @@ class CaseTransaction {
     };
   }
 
+  /// Model inputs without the amount, as the transaction API expects them.
+  Map<String, dynamic> toFeatures() => toApiPayload()..remove('Amount');
+
   /// Returns a copy with a different [caseId] — used by the board screen
   /// when generating unique case numbers from the sample pool.
   CaseTransaction withCaseId(String newId) => CaseTransaction(

@@ -5,6 +5,7 @@ import com.amex.prep.fraudcheckservice.model.TransactionRecord;
 import com.amex.prep.fraudcheckservice.model.TransactionStatus;
 import com.amex.prep.fraudcheckservice.repository.TransactionRecordRepository;
 import com.amex.prep.fraudcheckservice.service.FraudCheckService;
+import com.amex.prep.fraudcheckservice.service.FraudDecision;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -24,7 +25,7 @@ public class TransactionEventConsumer {
     public void consume(TransactionEvent event) {
         log.info("Received transaction event [{}] for fraud check", event.getTransactionId());
 
-        TransactionStatus decision = fraudCheckService.evaluate(event);
+        FraudDecision decision = fraudCheckService.evaluate(event);
 
         transactionRecordRepository.findById(event.getTransactionId()).ifPresentOrElse(
                 record -> {
@@ -34,10 +35,13 @@ public class TransactionEventConsumer {
                                 event.getTransactionId(), record.getStatus());
                         return;
                     }
-                    record.setStatus(decision);
-                    record.setReviewedAt(Instant.now());
+                    record.setStatus(decision.status());
+                    record.setRiskScore(decision.riskScore());
+                    record.setDecisionSource(decision.source());
+                    record.setDecisionReason(decision.reason());
+                    record.setScoredAt(Instant.now());
                     transactionRecordRepository.save(record);
-                    log.info("Transaction [{}] marked as {}", event.getTransactionId(), decision);
+                    log.info("Transaction [{}] marked as {}", event.getTransactionId(), decision.status());
                 },
                 () -> log.warn("Transaction [{}] not found in shared DB when applying fraud decision",
                         event.getTransactionId())

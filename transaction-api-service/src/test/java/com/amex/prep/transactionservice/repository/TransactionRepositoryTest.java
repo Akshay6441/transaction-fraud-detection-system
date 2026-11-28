@@ -29,9 +29,9 @@ class TransactionRepositoryTest {
                 .build()).getId();
 
         int first = repository.updateStatusIfCurrent(
-                id, TransactionStatus.FLAGGED_FOR_REVIEW, TransactionStatus.APPROVED, Instant.now());
+                id, TransactionStatus.FLAGGED_FOR_REVIEW, TransactionStatus.APPROVED, Instant.now(), "analyst", "ok");
         int second = repository.updateStatusIfCurrent(
-                id, TransactionStatus.FLAGGED_FOR_REVIEW, TransactionStatus.REJECTED, Instant.now());
+                id, TransactionStatus.FLAGGED_FOR_REVIEW, TransactionStatus.REJECTED, Instant.now(), "admin", null);
 
         assertThat(first).isEqualTo(1);
         assertThat(second).isZero();

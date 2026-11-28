@@ -3,34 +3,61 @@ package com.amex.prep.fraudcheckservice.service;
 import com.amex.prep.fraudcheckservice.dto.TransactionEvent;
 import com.amex.prep.fraudcheckservice.model.TransactionStatus;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class FraudCheckServiceTest {
 
-    @Test
-    void evaluate_flagsHighAmountTransactions() {
-        FraudCheckService service = new FraudCheckService();
-        ReflectionTestUtils.setField(service, "highAmountThreshold", new BigDecimal("50000"));
+    private final MlScoringClient client = mock(MlScoringClient.class);
+    private final FraudCheckService service = new FraudCheckService(client, new BigDecimal("50000"));
 
-        TransactionEvent event = new TransactionEvent(
-                "txn-1", "Akshay", "Diwali Bazaar", new BigDecimal("75000"), "INR", Instant.now());
+    private TransactionEvent event(String amount) {
+        return new TransactionEvent("txn-1", "Akshay", "Diwali Bazaar", new BigDecimal(amount),
+                "INR", Instant.now(), Map.of("Time", 1.0));
+    }
 
-        assertThat(service.evaluate(event)).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
+    private FraudDecision evaluate(String amount, MlScoringClient.Score score) {
+        TransactionEvent event = event(amount);
+        when(client.score(event)).thenReturn(Optional.ofNullable(score));
+        return service.evaluate(event);
     }
 
     @Test
-    void evaluate_approvesNormalAmountTransactions() {
-        FraudCheckService service = new FraudCheckService();
-        ReflectionTestUtils.setField(service, "highAmountThreshold", new BigDecimal("50000"));
+    void highAmountIsFlagged_evenIfModelSaysClean() {
+        FraudDecision decision = evaluate("75000", new MlScoringClient.Score(0.01, false));
 
-        TransactionEvent event = new TransactionEvent(
-                "txn-2", "Akshay", "Diwali Bazaar", new BigDecimal("2500"), "INR", Instant.now());
+        assertThat(decision.status()).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
+    }
 
-        assertThat(service.evaluate(event)).isEqualTo(TransactionStatus.APPROVED);
+    @Test
+    void modelCanFlagSmallAmount() {
+        FraudDecision decision = evaluate("100", new MlScoringClient.Score(0.99, true));
+
+        assertThat(decision.status()).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
+        assertThat(decision.riskScore()).isEqualTo(0.99);
+        assertThat(decision.source()).isEqualTo("ML_AND_RULE");
+    }
+
+    @Test
+    void fallsBackToRule_whenModelUnavailable() {
+        FraudDecision decision = evaluate("2500", null);
+
+        assertThat(decision.status()).isEqualTo(TransactionStatus.APPROVED);
+        assertThat(decision.source()).isEqualTo("RULE");
+        assertThat(decision.riskScore()).isNull();
+    }
+
+    @Test
+    void unreachableModelReturnsNoScore() {
+        MlScoringClient unreachable = new MlScoringClient("http://localhost:1", "");
+
+        assertThat(unreachable.score(event("10"))).isEmpty();
     }
 }

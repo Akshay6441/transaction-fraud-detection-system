@@ -2,15 +2,19 @@ package com.amex.prep.transactionservice.service;
 
 import com.amex.prep.transactionservice.dto.TransactionRequest;
 import com.amex.prep.transactionservice.exception.TransactionNotFoundException;
+import com.amex.prep.transactionservice.kafka.OutboxPublisher;
 import com.amex.prep.transactionservice.kafka.TransactionProducer;
+import com.amex.prep.transactionservice.model.OutboxEvent;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
+import com.amex.prep.transactionservice.repository.OutboxEventRepository;
 import com.amex.prep.transactionservice.repository.TransactionRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -31,77 +35,71 @@ class TransactionServiceTest {
     private TransactionRepository transactionRepository;
 
     @Mock
+    private OutboxEventRepository outboxEventRepository;
+
+    @Mock
     private TransactionProducer transactionProducer;
 
-    @InjectMocks
-    private TransactionService transactionService;
+    private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
-    private TransactionRequest request;
+    private TransactionService service;
 
     @BeforeEach
     void setUp() {
-        request = new TransactionRequest();
+        service = new TransactionService(transactionRepository, outboxEventRepository, objectMapper);
+    }
+
+    @Test
+    void createTransaction_savesPendingTransactionAndOutboxEvent() {
+        TransactionRequest request = new TransactionRequest();
         request.setCardHolderName("Akshay");
         request.setMerchantName("Diwali Bazaar Store");
         request.setAmount(new BigDecimal("2500.00"));
         request.setCurrency("INR");
-    }
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(invocation -> {
+            Transaction t = invocation.getArgument(0);
+            t.setId("txn-123");
+            return t;
+        });
 
-    @Test
-    void createTransaction_savesAsPendingAndPublishesEvent() {
-        when(transactionRepository.save(any(Transaction.class)))
-                .thenAnswer(invocation -> {
-                    Transaction t = invocation.getArgument(0);
-                    t.setId("txn-123");
-                    return t;
-                });
+        Transaction result = service.createTransaction(request, "admin");
 
-        Transaction result = transactionService.createTransaction(request);
-
-        assertThat(result.getId()).isEqualTo("txn-123");
         assertThat(result.getStatus()).isEqualTo(TransactionStatus.PENDING);
-        assertThat(result.getCardHolderName()).isEqualTo("Akshay");
-
-        verify(transactionProducer, times(1)).publish(any());
+        assertThat(result.getCreatedBy()).isEqualTo("admin");
+        ArgumentCaptor<OutboxEvent> outbox = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository).save(outbox.capture());
+        assertThat(outbox.getValue().getPayload()).contains("txn-123");
     }
 
     @Test
-    void getTransaction_returnsTransaction_whenFound() {
-        Transaction existing = Transaction.builder()
-                .id("txn-1")
-                .cardHolderName("Akshay")
-                .merchantName("Bazaar")
-                .amount(new BigDecimal("100"))
-                .currency("INR")
-                .status(TransactionStatus.APPROVED)
-                .createdAt(Instant.now())
-                .build();
+    void publisher_keepsEventPending_whenKafkaFails() {
+        OutboxEvent event = new OutboxEvent("e1", "txn-1", "{\"transactionId\":\"txn-1\"}", Instant.now(), null);
+        when(outboxEventRepository.findTop100ByPublishedAtIsNullOrderByCreatedAtAsc()).thenReturn(List.of(event));
+        doThrow(new IllegalStateException("down")).when(transactionProducer).publish(any());
 
-        when(transactionRepository.findById("txn-1")).thenReturn(Optional.of(existing));
+        new OutboxPublisher(outboxEventRepository, transactionProducer, objectMapper).publishPending();
 
-        Transaction result = transactionService.getTransaction("txn-1");
+        assertThat(event.getPublishedAt()).isNull();
+        verify(outboxEventRepository, never()).save(any());
+    }
 
-        assertThat(result.getId()).isEqualTo("txn-1");
+    @Test
+    void publisher_marksEventPublished() {
+        OutboxEvent event = new OutboxEvent("e1", "txn-1", "{\"transactionId\":\"txn-1\"}", Instant.now(), null);
+        when(outboxEventRepository.findTop100ByPublishedAtIsNullOrderByCreatedAtAsc()).thenReturn(List.of(event));
+
+        new OutboxPublisher(outboxEventRepository, transactionProducer, objectMapper).publishPending();
+
+        assertThat(event.getPublishedAt()).isNotNull();
+        verify(outboxEventRepository).save(event);
     }
 
     @Test
     void getTransaction_throwsException_whenNotFound() {
         when(transactionRepository.findById("missing")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> transactionService.getTransaction("missing"))
+        assertThatThrownBy(() -> service.getTransaction("missing"))
                 .isInstanceOf(TransactionNotFoundException.class)
                 .hasMessageContaining("missing");
-    }
-
-    @Test
-    void getAllTransactions_returnsListFromRepository() {
-        Transaction t1 = Transaction.builder().id("1").status(TransactionStatus.APPROVED).build();
-        Transaction t2 = Transaction.builder().id("2").status(TransactionStatus.PENDING).build();
-
-        when(transactionRepository.findAll()).thenReturn(List.of(t1, t2));
-
-        List<Transaction> result = transactionService.getAllTransactions();
-
-        assertThat(result).hasSize(2);
     }
 }

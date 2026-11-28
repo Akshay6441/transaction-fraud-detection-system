@@ -1,34 +1,29 @@
 # Fraud Dashboard
 
-Flutter case-review screen that scores demo transactions with the FastAPI `/score` endpoint.
-It does not read from the Spring Boot transaction API.
+Flutter web app for analysts: sign in, see totals and a 7-day chart, search flagged cases,
+approve or reject them, and (admin only) create demo transactions. It uses the Transaction API.
 
-## Run
+## Run with Docker
 
-Requires Flutter 3.27 or later. The platform folders are not committed, so generate them once:
+From the repository root, `docker compose --profile apps up -d --build`, then open http://localhost:5000.
+
+## Run for development
+
+Requires Flutter 3.27 or later. Start the backend first.
 
 ```bash
 cd fraud_dashboard
-flutter create --platforms=web,android .
+flutter create --platforms=web --project-name fraud_dashboard .
 ```
 
-If this creates `test/widget_test.dart`, delete it (it tests the default counter app).
+Delete the generated `test/widget_test.dart`, then:
 
 ```bash
 flutter pub get
-flutter run -d chrome
+flutter run -d chrome --web-port 5000
 ```
 
-To use a local scoring API:
-
-```bash
-flutter run -d chrome --dart-define=FRAUD_API_URL=http://localhost:8000
-```
-
-On an Android emulator, use `http://10.0.2.2:8000`. Plain HTTP and release builds need extra
-Android manifest settings (`usesCleartextTraffic` for HTTP, the `INTERNET` permission for release).
-
-A deployed API must be redeployed with the CORS change before the web build can call it.
+Port 5000 matches the API's default allowed origin. Use `--dart-define=API_URL=...` for another API.
 
 ## Test
 

@@ -7,6 +7,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -17,14 +21,16 @@ public class TransactionProducer {
     @Value("${app.kafka.topic}")
     private String topic;
 
+    /** Waits for the broker to confirm, and throws if it does not. */
     public void publish(TransactionEvent event) {
         log.info("Publishing transaction event [{}] to topic [{}]", event.getTransactionId(), topic);
-        kafkaTemplate.send(topic, event.getTransactionId(), event)
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        log.error("Failed to publish transaction event [{}]; it will stay PENDING",
-                                event.getTransactionId(), ex);
-                    }
-                });
+        try {
+            kafkaTemplate.send(topic, event.getTransactionId(), event).get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while publishing", e);
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IllegalStateException("Kafka did not confirm the event", e);
+        }
     }
 }

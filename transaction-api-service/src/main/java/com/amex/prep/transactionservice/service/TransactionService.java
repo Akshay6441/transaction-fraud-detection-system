@@ -1,50 +1,73 @@
 package com.amex.prep.transactionservice.service;
 
+import com.amex.prep.transactionservice.dto.PageResponse;
 import com.amex.prep.transactionservice.dto.ReviewRequest;
+import com.amex.prep.transactionservice.dto.StatsResponse;
 import com.amex.prep.transactionservice.dto.TransactionEvent;
 import com.amex.prep.transactionservice.dto.TransactionRequest;
 import com.amex.prep.transactionservice.exception.InvalidReviewStateException;
 import com.amex.prep.transactionservice.exception.TransactionNotFoundException;
-import com.amex.prep.transactionservice.kafka.TransactionProducer;
+import com.amex.prep.transactionservice.model.OutboxEvent;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
+import com.amex.prep.transactionservice.repository.OutboxEventRepository;
 import com.amex.prep.transactionservice.repository.TransactionRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class TransactionService {
 
     private final TransactionRepository transactionRepository;
-    private final TransactionProducer transactionProducer;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
 
-    public Transaction createTransaction(TransactionRequest request) {
-        Transaction transaction = Transaction.builder()
+    /** Saves the transaction and its event atomically; OutboxPublisher sends it. */
+    @Transactional
+    public Transaction createTransaction(TransactionRequest request, String createdBy) {
+        Transaction saved = transactionRepository.save(Transaction.builder()
                 .cardHolderName(request.getCardHolderName())
                 .merchantName(request.getMerchantName())
                 .amount(request.getAmount())
                 .currency(request.getCurrency())
                 .status(TransactionStatus.PENDING)
                 .createdAt(Instant.now())
-                .build();
+                .createdBy(createdBy)
+                .build());
 
-        Transaction saved = transactionRepository.save(transaction);
-
-        // Publish event so the fraud-check consumer can process it asynchronously
         TransactionEvent event = new TransactionEvent(
                 saved.getId(),
                 saved.getCardHolderName(),
                 saved.getMerchantName(),
                 saved.getAmount(),
                 saved.getCurrency(),
-                saved.getCreatedAt()
-        );
-        transactionProducer.publish(event);
-
+                saved.getCreatedAt(),
+                request.getFeatures());
+        try {
+            outboxEventRepository.save(new OutboxEvent(UUID.randomUUID().toString(), saved.getId(),
+                    objectMapper.writeValueAsString(event), Instant.now(), null));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialise transaction event", e);
+        }
         return saved;
     }
 
@@ -57,21 +80,78 @@ public class TransactionService {
         return transactionRepository.findByStatusOrderByCreatedAtDesc(status);
     }
 
-    public Transaction reviewTransaction(String id, ReviewRequest.Decision decision) {
+    public List<Transaction> getAllTransactions() {
+        return transactionRepository.findAll();
+    }
+
+    public PageResponse<Transaction> search(TransactionStatus status, String text, int page, int size) {
+        Specification<Transaction> filter = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (text != null && !text.isBlank()) {
+                String escaped = text.trim().toLowerCase()
+                        .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+                String pattern = "%" + escaped + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.<String>get("merchantName")), pattern, '\\'),
+                        cb.like(cb.lower(root.<String>get("cardHolderName")), pattern, '\\')));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        Page<Transaction> result = transactionRepository.findAll(filter, PageRequest.of(
+                Math.max(page, 0), Math.min(Math.max(size, 1), 100),
+                Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new PageResponse<>(result.getContent(), result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    public StatsResponse stats() {
+        Map<String, Long> byStatus = new LinkedHashMap<>();
+        for (TransactionStatus status : TransactionStatus.values()) {
+            byStatus.put(status.name(), transactionRepository.countByStatus(status));
+        }
+        long total = byStatus.values().stream().mapToLong(Long::longValue).sum();
+
+        BigDecimal flaggedAmount = transactionRepository
+                .findByStatusOrderByCreatedAtDesc(TransactionStatus.FLAGGED_FOR_REVIEW).stream()
+                .map(Transaction::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        LocalDate first = LocalDate.now(ZoneOffset.UTC).minusDays(6);
+        List<Transaction> recent = transactionRepository
+                .findByCreatedAtGreaterThanEqual(first.atStartOfDay().toInstant(ZoneOffset.UTC));
+        List<StatsResponse.DailyCount> days = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            LocalDate day = first.plusDays(i);
+            List<Transaction> onDay = recent.stream()
+                    .filter(t -> LocalDate.ofInstant(t.getCreatedAt(), ZoneOffset.UTC).equals(day))
+                    .toList();
+            // Flagged now, or flagged earlier and since decided by an analyst.
+            long flagged = onDay.stream()
+                    .filter(t -> t.getStatus() == TransactionStatus.FLAGGED_FOR_REVIEW
+                            || t.getReviewedBy() != null)
+                    .count();
+            days.add(new StatsResponse.DailyCount(day, onDay.size(), flagged));
+        }
+        return new StatsResponse(total, byStatus, flaggedAmount, days);
+    }
+
+    public Transaction reviewTransaction(String id, ReviewRequest.Decision decision,
+                                         String reviewer, String note) {
         int updated = transactionRepository.updateStatusIfCurrent(
                 id,
                 TransactionStatus.FLAGGED_FOR_REVIEW,
                 TransactionStatus.valueOf(decision.name()),
-                Instant.now());
+                Instant.now(),
+                reviewer,
+                note);
 
         Transaction transaction = getTransaction(id);
         if (updated == 0) {
             throw new InvalidReviewStateException(id, transaction.getStatus());
         }
         return transaction;
-    }
-
-    public List<Transaction> getAllTransactions() {
-        return transactionRepository.findAll();
     }
 }

@@ -4,6 +4,8 @@ server:
   port: 8080
 
 spring:
+  flyway:
+    enabled: false
   application:
     name: transaction-api-service-test
 
@@ -27,3 +29,6 @@ spring:
 app:
   kafka:
     topic: transaction-events
+  security:
+    analyst-password: test-analyst
+    admin-password: test-admin

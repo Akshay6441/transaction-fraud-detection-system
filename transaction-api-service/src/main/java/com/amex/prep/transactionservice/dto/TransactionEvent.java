@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 
 /**
  * Lightweight event payload published to Kafka when a transaction is created.
@@ -22,4 +23,6 @@ public class TransactionEvent {
     private BigDecimal amount;
     private String currency;
     private Instant createdAt;
+    /** Optional model inputs (Time, V1-V28). */
+    private Map<String, Double> features;
 }

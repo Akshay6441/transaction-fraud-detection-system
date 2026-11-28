@@ -7,17 +7,22 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5432/txndb
-    username: txnuser
-    password: txnpass
+    username: ${DB_USERNAME:txnuser}
+    password: ${DB_PASSWORD:txnpass}
     driver-class-name: org.postgresql.Driver
 
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: validate # Flyway owns the schema
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
+
+  flyway:
+    # Lets databases created before Flyway was added migrate cleanly.
+    baseline-on-migrate: true
+    baseline-version: 0
 
   kafka:
     bootstrap-servers: localhost:9092
@@ -28,3 +33,16 @@ spring:
 app:
   kafka:
     topic: transaction-events
+  security:
+    # Left empty, a temporary password is generated and logged at startup.
+    analyst-password: ${APP_ANALYST_PASSWORD:}
+    admin-password: ${APP_ADMIN_PASSWORD:}
+    cors-origins: ${APP_CORS_ORIGINS:http://localhost:5000}
+  rate-limit:
+    requests-per-minute: ${APP_RATE_LIMIT:300}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

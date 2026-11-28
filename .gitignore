@@ -26,6 +26,7 @@ logs/
 # ── Environment / local overrides ───────────────────────────────────────────
 .env
 .env.*
+!.env.example
 application-local.yml
 
 # ── ML module ───────────────────────────────────────────────────────────────

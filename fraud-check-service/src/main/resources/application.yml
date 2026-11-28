@@ -7,8 +7,8 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5432/txndb
-    username: txnuser
-    password: txnpass
+    username: ${DB_USERNAME:txnuser}
+    password: ${DB_PASSWORD:txnpass}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -17,7 +17,7 @@ spring:
       # table schema — transaction-api-service does. It only reads/writes the
       # columns it's mapped to, and should never alter the shared table.
       ddl-auto: validate
-    show-sql: true
+    show-sql: false
 
   kafka:
     bootstrap-servers: localhost:9092
@@ -39,4 +39,7 @@ app:
   kafka:
     topic: transaction-events
   fraud:
-    high-amount-threshold: 50000
+    high-amount-threshold: ${APP_FRAUD_THRESHOLD_AMOUNT:50000}
+  ml:
+    url: ${ML_API_URL:http://localhost:8000} # set empty to use the rule only
+    api-key: ${ML_API_KEY:}

@@ -1,12 +1,14 @@
-# Multi-stage build — keeps the final image small (no Maven in prod layer)
-FROM eclipse-temurin:17-jdk-alpine AS build
+# Multi-stage build: Maven stays out of the final image
+FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
 COPY pom.xml .
 COPY src ./src
-RUN apk add --no-cache maven && mvn -q package -DskipTests
+RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=build /app/target/transaction-api-service-*.jar app.jar
+RUN adduser -D app
+USER app
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

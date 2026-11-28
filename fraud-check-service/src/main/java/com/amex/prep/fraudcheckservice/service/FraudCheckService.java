@@ -6,22 +6,48 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 /**
- * Simple rule-based fraud check. In a real system this would call out to a
- * scoring model or rules engine; here it demonstrates the pattern: consume
- * an event, apply business logic, return a decision.
+ * Flags a transaction if the amount rule or the model says so. The rule always
+ * applies, so model inputs supplied by a client cannot switch it off.
  */
 @Service
 public class FraudCheckService {
 
-    @Value("${app.fraud.high-amount-threshold}")
-    private BigDecimal highAmountThreshold;
+    private final MlScoringClient mlScoringClient;
+    private final BigDecimal highAmountThreshold;
 
-    public TransactionStatus evaluate(TransactionEvent event) {
-        if (event.getAmount().compareTo(highAmountThreshold) > 0) {
-            return TransactionStatus.FLAGGED_FOR_REVIEW;
+    public FraudCheckService(MlScoringClient mlScoringClient,
+                             @Value("${app.fraud.high-amount-threshold}") BigDecimal highAmountThreshold) {
+        this.mlScoringClient = mlScoringClient;
+        this.highAmountThreshold = highAmountThreshold;
+    }
+
+    public FraudDecision evaluate(TransactionEvent event) {
+        boolean highAmount = event.getAmount().compareTo(highAmountThreshold) > 0;
+        Optional<MlScoringClient.Score> score = mlScoringClient.score(event);
+        boolean modelFlag = score.map(MlScoringClient.Score::fraud).orElse(false);
+
+        String reason;
+        if (highAmount && modelFlag) {
+            reason = "High amount and model marked it as fraud";
+        } else if (highAmount) {
+            reason = "Amount above review threshold";
+        } else if (modelFlag) {
+            reason = "Model marked it as fraud";
+        } else if (score.isPresent()) {
+            reason = "Passed model and amount checks";
+        } else if (event.getFeatures() != null) {
+            reason = "Model unavailable; passed amount check";
+        } else {
+            reason = "Passed amount check";
         }
-        return TransactionStatus.APPROVED;
+
+        return new FraudDecision(
+                highAmount || modelFlag ? TransactionStatus.FLAGGED_FOR_REVIEW : TransactionStatus.APPROVED,
+                score.map(MlScoringClient.Score::probability).orElse(null),
+                score.isPresent() ? "ML_AND_RULE" : "RULE",
+                reason);
     }
 }
