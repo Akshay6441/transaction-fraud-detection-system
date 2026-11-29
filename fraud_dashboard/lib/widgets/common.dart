@@ -6,6 +6,10 @@ import '../theme/app_theme.dart';
 String money(double amount) =>
     NumberFormat.currency(locale: 'en_IN', symbol: '\u20B9').format(amount);
 
+String plain(double value) => value == value.roundToDouble()
+    ? value.toStringAsFixed(0)
+    : '$value';
+
 String when(DateTime? time) =>
     time == null ? '-' : DateFormat('d MMM yyyy, HH:mm').format(time);
 

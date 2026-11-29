@@ -28,7 +28,7 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 
   Future<void> _edit(FraudRule rule) async {
-    var text = '${rule.threshold}';
+    var text = plain(rule.threshold);
     final value = await showDialog<double>(
       context: context,
       builder: (context) => AlertDialog(
@@ -87,7 +87,7 @@ class _RulesScreenState extends State<RulesScreen> {
                               avatar: admin
                                   ? const Icon(Icons.edit, size: 16)
                                   : null,
-                              label: Text('Limit: ${rule.threshold}'),
+                              label: Text('Limit: ${plain(rule.threshold)}'),
                               onPressed: admin ? () => _edit(rule) : null,
                             ),
                           ],
