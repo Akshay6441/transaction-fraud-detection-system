@@ -42,6 +42,7 @@ The sections about the ULB dataset below describe the separate `/score` model.
 - User accounts stored with BCrypt hashes, admin and analyst roles (HTTP Basic)
 - Allow and block lists for customers, devices and merchants (block wins), applied before the rules
 - Case notes that cannot be edited or deleted
+- Rule replay: preview a new limit against the last 30 days (up to the latest 5,000 payments)
 - Audit log of payments, reviews, rule and user changes, and failed sign-ins
 - Restricted CORS and per-client rate limiting
 - Search, filters, pagination, statistics, case history and one-time review decisions
@@ -83,6 +84,7 @@ Stop with `docker compose --profile apps down`.
 | `POST /api/v1/transactions` | admin | Create (optional `customerId`, `merchantCategory`, `deviceId`, `country`) |
 | `GET /api/v1/rules` | any | List fraud rules |
 | `PUT /api/v1/rules/{code}` | admin | Enable or disable a rule, change its limit |
+| `GET /api/v1/rules/{code}/preview?threshold=` | any | Estimate how many recent payments a limit would flag |
 | `PUT /api/v1/auth/password` | any | Change your own password |
 | `GET`, `POST /api/v1/users` | admin | List or add users |
 | `PATCH /api/v1/users/{username}` | admin | Disable, change role or reset password |

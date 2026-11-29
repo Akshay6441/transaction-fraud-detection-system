@@ -107,6 +107,14 @@ Object respond(String path) {
       }
     ];
   }
+  if (path.endsWith('/preview')) {
+    return {
+      'days': 30,
+      'examined': 12,
+      'currentFlagged': 1,
+      'proposedFlagged': 4
+    };
+  }
   return txn;
 }
 
@@ -150,6 +158,17 @@ void main() {
         await open(page);
       }
 
+      await open('Rules');
+      await tester.tap(find.byType(ActionChip).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preview effect'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('would flag 4'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await open('Cases');
       await tester.tap(find.text(txn['merchantName']! as String));
       await tester.pumpAndSettle();
       expect(find.text('Why this decision'), findsOneWidget);

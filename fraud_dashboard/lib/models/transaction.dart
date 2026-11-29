@@ -99,6 +99,19 @@ class CaseNote {
             DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal();
 }
 
+class RulePreview {
+  final int days;
+  final int examined;
+  final int currentFlagged;
+  final int proposedFlagged;
+
+  RulePreview.fromJson(Map<String, dynamic> json)
+      : days = json['days'] as int,
+        examined = json['examined'] as int,
+        currentFlagged = json['currentFlagged'] as int,
+        proposedFlagged = json['proposedFlagged'] as int;
+}
+
 class Txn {
   final String? customerId;
   final String? merchantCategory;

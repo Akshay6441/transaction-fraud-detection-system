@@ -9,6 +9,7 @@ import com.amex.prep.transactionservice.repository.AppUserRepository;
 import com.amex.prep.transactionservice.service.AuditService;
 import com.amex.prep.transactionservice.service.ListService;
 import com.amex.prep.transactionservice.service.NoteService;
+import com.amex.prep.transactionservice.service.RulePreviewService;
 import com.amex.prep.transactionservice.service.UserService;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
@@ -59,6 +60,9 @@ class TransactionControllerTest {
 
     @MockBean
     private ListService listService;
+
+    @MockBean
+    private RulePreviewService previewService;
 
     @MockBean
     private NoteService noteService;

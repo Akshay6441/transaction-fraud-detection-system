@@ -160,4 +160,13 @@ assert call("POST", notes, ANALYST, {"note": "Customer confirmed the phone was s
 status, text = call("GET", notes, ADMIN)
 assert status == 200 and json.loads(text)[0]["author"] == "analyst", (status, text)
 
+# Rule replay is read-only.
+preview = API + "/api/v1/rules/HIGH_AMOUNT/preview?threshold=10"
+status, text = call("GET", preview, ANALYST)
+result = json.loads(text)
+assert status == 200 and result["proposedFlagged"] > result["currentFlagged"], (status, text)
+status, text = call("GET", API + "/api/v1/rules", ANALYST)
+high = next(rule for rule in json.loads(text) if rule["code"] == "HIGH_AMOUNT")
+assert high["threshold"] == 50000, high
+
 print("End-to-end test passed")

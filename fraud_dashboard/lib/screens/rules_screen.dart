@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/transaction.dart';
 import '../services/api_client.dart';
 import '../widgets/common.dart';
+import '../widgets/rule_dialog.dart';
 
 class RulesScreen extends StatefulWidget {
   final ApiClient api;
@@ -28,30 +29,9 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 
   Future<void> _edit(FraudRule rule) async {
-    var text = plain(rule.threshold);
     final value = await showDialog<double>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(rule.name),
-        content: TextFormField(
-          initialValue: text,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-              labelText: 'Limit', helperText: rule.description,
-              helperMaxLines: 3),
-          onChanged: (v) => text = v,
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () =>
-                  Navigator.pop(context, double.tryParse(text.trim())),
-              child: const Text('Save')),
-        ],
-      ),
+      builder: (context) => RuleDialog(api: widget.api, rule: rule),
     );
     if (value != null && mounted) await _save(rule, rule.enabled, value);
   }

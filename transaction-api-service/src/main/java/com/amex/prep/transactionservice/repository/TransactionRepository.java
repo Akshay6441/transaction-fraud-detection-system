@@ -26,6 +26,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
      * Returns the number of rows changed (0 or 1).
      */
     @Transactional
+    List<Transaction> findTop5000ByOrderByCreatedAtDesc();
+
     @Modifying(clearAutomatically = true)
     @Query("update Transaction t set t.status = :decision, t.reviewedAt = :reviewedAt, "
             + "t.reviewedBy = :reviewedBy, t.reviewNote = :note "

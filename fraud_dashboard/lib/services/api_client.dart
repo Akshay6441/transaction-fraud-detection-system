@@ -126,6 +126,10 @@ class ApiClient {
     await _send('POST', '/api/v1/transactions/$id/notes', {'note': note});
   }
 
+  Future<RulePreview> previewRule(String code, double threshold) async =>
+      RulePreview.fromJson(await _send(
+          'GET', '/api/v1/rules/$code/preview?threshold=$threshold'));
+
   Future<dynamic> _send(String method, String path,
       [Map<String, dynamic>? body]) async {
     final http.Response response;
