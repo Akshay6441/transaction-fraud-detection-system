@@ -39,7 +39,9 @@ The sections about the ULB dataset below describe the separate `/score` model.
 
 ## Features
 
-- Analyst and admin roles (HTTP Basic), restricted CORS and per-client rate limiting
+- User accounts stored with BCrypt hashes, admin and analyst roles (HTTP Basic)
+- Audit log of payments, reviews, rule and user changes, and failed sign-ins
+- Restricted CORS and per-client rate limiting
 - Search, filters, pagination, statistics, case history and one-time review decisions
 - Transactional outbox, idempotent consumer, retries and a dead-letter topic
 - Flyway migrations, health endpoints, metrics and Swagger UI
@@ -66,7 +68,9 @@ docker compose --profile apps up -d --build
 | API health | http://localhost:8080/actuator/health |
 | ML API docs | http://localhost:8000/docs |
 
-Sign in as `admin` or `analyst` with the passwords from `.env`.
+Sign in as `admin` or `analyst` with the passwords from `.env`. These create the accounts on first
+start; later changes are made in the dashboard (key icon, or the Users page). If the admin password is
+lost, set `APP_RESET_ADMIN_PASSWORD=true` in `.env`, restart once, then remove it.
 Stop with `docker compose --profile apps down`.
 
 ## API
@@ -77,6 +81,10 @@ Stop with `docker compose --profile apps down`.
 | `POST /api/v1/transactions` | admin | Create (optional `customerId`, `merchantCategory`, `deviceId`, `country`) |
 | `GET /api/v1/rules` | any | List fraud rules |
 | `PUT /api/v1/rules/{code}` | admin | Enable or disable a rule, change its limit |
+| `PUT /api/v1/auth/password` | any | Change your own password |
+| `GET`, `POST /api/v1/users` | admin | List or add users |
+| `PATCH /api/v1/users/{username}` | admin | Disable, change role or reset password |
+| `GET /api/v1/audit` | admin | Who did what, newest first |
 | `GET /api/v1/transactions/search?status=&q=&page=&size=` | any | Search with pagination |
 | `GET /api/v1/transactions/stats` | any | Dashboard totals |
 | `GET /api/v1/transactions/{id}` | any | Case detail |

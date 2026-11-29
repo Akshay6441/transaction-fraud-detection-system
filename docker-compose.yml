@@ -78,6 +78,7 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
       APP_ANALYST_PASSWORD: ${APP_ANALYST_PASSWORD:-}
+      APP_RESET_ADMIN_PASSWORD: ${APP_RESET_ADMIN_PASSWORD:-false}
       APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost:5000}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health"]

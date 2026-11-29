@@ -71,8 +71,8 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "Invalid value for parameter: " + ex.getName());
     }
 
-    @ExceptionHandler(RuleException.class)
-    public ResponseEntity<Map<String, Object>> handleRule(RuleException ex) {
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, Object>> handleApi(ApiException ex) {
         return buildResponse(ex.getStatus(), ex.getMessage());
     }
 

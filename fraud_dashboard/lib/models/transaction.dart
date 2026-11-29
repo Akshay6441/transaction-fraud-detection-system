@@ -29,6 +29,47 @@ class FraudRule {
         updatedBy = json['updatedBy'] as String?;
 }
 
+class AppUser {
+  final String username;
+  final String role;
+  final bool enabled;
+
+  AppUser.fromJson(Map<String, dynamic> json)
+      : username = json['username'] as String,
+        role = json['role'] as String,
+        enabled = json['enabled'] as bool;
+}
+
+class AuditEntry {
+  final DateTime? createdAt;
+  final String actor;
+  final String action;
+  final String target;
+  final String? detail;
+
+  AuditEntry.fromJson(Map<String, dynamic> json)
+      : createdAt =
+            DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal(),
+        actor = json['actor'] as String,
+        action = json['action'] as String,
+        target = json['target'] as String,
+        detail = json['detail'] as String?;
+}
+
+class AuditPage {
+  final List<AuditEntry> items;
+  final int page;
+  final int totalPages;
+
+  AuditPage.fromJson(Map<String, dynamic> json)
+      : items = [
+          for (final item in json['items'] as List)
+            AuditEntry.fromJson(item as Map<String, dynamic>),
+        ],
+        page = json['page'] as int,
+        totalPages = json['totalPages'] as int;
+}
+
 class Txn {
   final String? customerId;
   final String? merchantCategory;

@@ -1,16 +1,22 @@
 package com.amex.prep.transactionservice.controller;
 
+import com.amex.prep.transactionservice.dto.ChangePasswordRequest;
+import com.amex.prep.transactionservice.service.UserService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
 public class AuthController {
+
+    private final UserService userService;
 
     public record CurrentUser(String username, List<String> roles) {
     }
@@ -22,5 +28,13 @@ public class AuthController {
                 .map(GrantedAuthority::getAuthority)
                 .map(a -> a.replace("ROLE_", ""))
                 .toList());
+    }
+
+    @PutMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@Valid @RequestBody ChangePasswordRequest request,
+                               Authentication authentication) {
+        userService.changeOwnPassword(authentication.getName(),
+                request.getCurrentPassword(), request.getNewPassword());
     }
 }

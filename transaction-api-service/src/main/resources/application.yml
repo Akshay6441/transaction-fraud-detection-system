@@ -34,9 +34,10 @@ app:
   kafka:
     topic: transaction-events
   security:
-    # Left empty, a temporary password is generated and logged at startup.
+    # Used to create the first accounts. Left empty, a temporary password is logged.
     analyst-password: ${APP_ANALYST_PASSWORD:}
     admin-password: ${APP_ADMIN_PASSWORD:}
+    reset-admin-password: ${APP_RESET_ADMIN_PASSWORD:false}
     cors-origins: ${APP_CORS_ORIGINS:http://localhost:5000}
   rate-limit:
     requests-per-minute: ${APP_RATE_LIMIT:300}

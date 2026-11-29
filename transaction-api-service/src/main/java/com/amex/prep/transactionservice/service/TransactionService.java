@@ -41,6 +41,7 @@ public class TransactionService {
     private final TransactionRepository transactionRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
+    private final AuditService audit;
 
     /** Saves the transaction and its event atomically; OutboxPublisher sends it. */
     @Transactional
@@ -77,6 +78,7 @@ public class TransactionService {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not serialise transaction event", e);
         }
+        audit.record(createdBy, "PAYMENT_CREATED", saved.getId(), null);
         return saved;
     }
 
@@ -151,6 +153,7 @@ public class TransactionService {
         return new StatsResponse(total, byStatus, flaggedAmount, days);
     }
 
+    @Transactional
     public Transaction reviewTransaction(String id, ReviewRequest.Decision decision,
                                          String reviewer, String note) {
         int updated = transactionRepository.updateStatusIfCurrent(
@@ -165,6 +168,7 @@ public class TransactionService {
         if (updated == 0) {
             throw new InvalidReviewStateException(id, transaction.getStatus());
         }
+        audit.record(reviewer, "PAYMENT_" + decision.name(), id, note);
         return transaction;
     }
 }

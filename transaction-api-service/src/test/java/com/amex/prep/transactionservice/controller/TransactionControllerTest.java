@@ -3,6 +3,11 @@ package com.amex.prep.transactionservice.controller;
 import com.amex.prep.transactionservice.config.SecurityConfig;
 import com.amex.prep.transactionservice.dto.ReviewRequest;
 import com.amex.prep.transactionservice.exception.InvalidReviewStateException;
+import com.amex.prep.transactionservice.model.AppUser;
+import com.amex.prep.transactionservice.model.Role;
+import com.amex.prep.transactionservice.repository.AppUserRepository;
+import com.amex.prep.transactionservice.service.AuditService;
+import com.amex.prep.transactionservice.service.UserService;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
 import com.amex.prep.transactionservice.service.RuleService;
@@ -13,9 +18,13 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Instant;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,8 +33,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(controllers = {TransactionController.class, AuthController.class, RuleController.class})
-@Import(SecurityConfig.class)
+@WebMvcTest(controllers = {TransactionController.class, AuthController.class, RuleController.class,
+        UserController.class, AuditController.class})
+@Import({SecurityConfig.class, UserService.class})
 @WithMockUser(username = "admin", roles = "ADMIN")
 class TransactionControllerTest {
 
@@ -40,6 +50,15 @@ class TransactionControllerTest {
 
     @MockBean
     private RuleService ruleService;
+
+    @MockBean
+    private AuditService auditService;
+
+    @MockBean
+    private AppUserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     private Transaction transaction(TransactionStatus status) {
         return Transaction.builder().id("txn-1").status(status).build();
@@ -72,6 +91,8 @@ class TransactionControllerTest {
     @Test
     @WithAnonymousUser
     void basicLogin_returnsRole() throws Exception {
+        when(userRepository.findById("analyst")).thenReturn(Optional.of(new AppUser("analyst",
+                passwordEncoder.encode("test-analyst"), Role.ANALYST, true, Instant.now(), "system")));
         mockMvc.perform(get("/api/v1/auth/me").with(httpBasic("analyst", "test-analyst")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.roles[0]").value("ANALYST"));
@@ -137,6 +158,20 @@ class TransactionControllerTest {
     void ruleUpdate_validatesThreshold() throws Exception {
         mockMvc.perform(put("/api/v1/rules/HIGH_AMOUNT").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"enabled\":true,\"threshold\":-5}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles = "ANALYST")
+    void usersAndAuditAreAdminOnly() throws Exception {
+        mockMvc.perform(get("/api/v1/users")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/audit")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void createUser_rejectsShortPassword() throws Exception {
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"priya\",\"password\":\"short\",\"role\":\"ANALYST\"}"))
                 .andExpect(status().isBadRequest());
     }
 

@@ -46,7 +46,8 @@ class TransactionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TransactionService(transactionRepository, outboxEventRepository, objectMapper);
+        service = new TransactionService(transactionRepository, outboxEventRepository, objectMapper,
+                mock(AuditService.class));
     }
 
     @Test

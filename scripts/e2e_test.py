@@ -116,4 +116,26 @@ dead = compose("kafka-console-consumer", "--bootstrap-server", "localhost:9092",
 assert "not-json" in dead, dead
 assert create(100, "After Bad Message")["status"] == "APPROVED"
 
+# User accounts: create, sign in, change password, disable. Everything is audited.
+users = API + "/api/v1/users"
+assert call("GET", users, ANALYST)[0] == 403
+new_user = {"username": "priya", "password": "first-password", "role": "ANALYST"}
+status, text = call("POST", users, ADMIN, new_user)
+assert status == 201 and "password" not in text.lower(), (status, text)
+assert call("POST", users, ADMIN, new_user)[0] == 409
+me = API + "/api/v1/auth/me"
+assert call("GET", me, ("priya", "first-password"))[0] == 200
+assert call("PUT", API + "/api/v1/auth/password", ("priya", "first-password"),
+            {"currentPassword": "first-password", "newPassword": "second-password"})[0] == 204
+assert call("GET", me, ("priya", "first-password"))[0] == 401
+assert call("GET", me, ("priya", "second-password"))[0] == 200
+assert call("PATCH", users + "/priya", ADMIN, {"enabled": False})[0] == 200
+assert call("GET", me, ("priya", "second-password"))[0] == 401
+assert call("PATCH", users + "/admin", ADMIN, {"enabled": False})[0] == 409
+assert call("GET", API + "/api/v1/audit", ANALYST)[0] == 403
+status, text = call("GET", API + "/api/v1/audit?size=100", ADMIN)
+actions = {entry["action"] for entry in json.loads(text)["items"]}
+assert {"USER_CREATED", "USER_UPDATED", "PASSWORD_CHANGED", "LOGIN_FAILED", "RULE_UPDATED",
+        "PAYMENT_CREATED", "PAYMENT_APPROVED"} <= actions, actions
+
 print("End-to-end test passed")

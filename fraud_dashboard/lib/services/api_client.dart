@@ -74,6 +74,29 @@ class ApiClient {
         {'enabled': enabled, 'threshold': threshold});
   }
 
+  Future<List<AppUser>> users() async => [
+        for (final user in await _send('GET', '/api/v1/users') as List)
+          AppUser.fromJson(user as Map<String, dynamic>),
+      ];
+
+  Future<void> createUser(String name, String password, String role) async {
+    await _send('POST', '/api/v1/users',
+        {'username': name, 'password': password, 'role': role});
+  }
+
+  /// Sends only the given changes, for example {'enabled': false}.
+  Future<void> updateUser(String name, Map<String, dynamic> changes) async {
+    await _send('PATCH', '/api/v1/users/${Uri.encodeComponent(name)}', changes);
+  }
+
+  Future<void> changePassword(String current, String next) async {
+    await _send('PUT', '/api/v1/auth/password',
+        {'currentPassword': current, 'newPassword': next});
+  }
+
+  Future<AuditPage> audit({int page = 0}) async => AuditPage.fromJson(
+      await _send('GET', '/api/v1/audit?page=$page&size=20'));
+
   Future<dynamic> _send(String method, String path,
       [Map<String, dynamic>? body]) async {
     final http.Response response;
@@ -91,6 +114,7 @@ class ApiClient {
       throw ApiException('Could not reach the server at $baseUrl');
     }
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.bodyBytes.isEmpty) return null;
       return jsonDecode(utf8.decode(response.bodyBytes));
     }
     throw ApiException(_errorMessage(response));

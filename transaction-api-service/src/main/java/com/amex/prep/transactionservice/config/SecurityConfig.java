@@ -1,6 +1,5 @@
 package com.amex.prep.transactionservice.config;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,11 +8,8 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -21,7 +17,6 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * HTTP Basic authentication with two roles. ADMIN can also create transactions.
@@ -29,7 +24,6 @@ import java.util.UUID;
  */
 @Configuration
 @EnableWebSecurity
-@Slf4j
 public class SecurityConfig {
 
     @Bean
@@ -43,6 +37,7 @@ public class SecurityConfig {
                                 "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/transactions").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/rules/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/users/**", "/api/v1/audit/**").hasRole("ADMIN")
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ANALYST", "ADMIN")
                         .anyRequest().authenticated())
@@ -55,29 +50,6 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
-    }
-
-    @Bean
-    public UserDetailsService userDetailsService(
-            PasswordEncoder encoder,
-            @Value("${app.security.analyst-password:}") String analystPassword,
-            @Value("${app.security.admin-password:}") String adminPassword) {
-        return new InMemoryUserDetailsManager(
-                User.withUsername("analyst")
-                        .password(encoder.encode(orGenerated("analyst", analystPassword)))
-                        .roles("ANALYST").build(),
-                User.withUsername("admin")
-                        .password(encoder.encode(orGenerated("admin", adminPassword)))
-                        .roles("ADMIN").build());
-    }
-
-    private String orGenerated(String user, String password) {
-        if (password != null && !password.isBlank()) {
-            return password;
-        }
-        String generated = UUID.randomUUID().toString();
-        log.warn("No password configured for '{}'. Temporary password: {}", user, generated);
-        return generated;
     }
 
     @Bean

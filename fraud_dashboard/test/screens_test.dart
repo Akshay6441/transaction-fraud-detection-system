@@ -62,6 +62,30 @@ Object respond(String path) {
       }
     ];
   }
+  if (path.endsWith('/users')) {
+    return [
+      {'username': 'admin', 'role': 'ADMIN', 'enabled': true},
+      {
+        'username': 'a-very-long-username-that-must-be-shortened-here',
+        'role': 'ANALYST',
+        'enabled': false
+      },
+    ];
+  }
+  if (path.endsWith('/audit')) {
+    return {
+      'items': [
+        {
+          'createdAt': '2026-01-01T10:00:00Z',
+          'actor': 'admin',
+          'action': 'USER_CREATED',
+          'target': 'a-very-long-username-that-must-be-shortened-here',
+          'detail': 'Role ANALYST'
+        }
+      ],
+      'page': 0, 'size': 20, 'totalElements': 1, 'totalPages': 1
+    };
+  }
   return txn;
 }
 
@@ -87,14 +111,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Review queue'), findsOneWidget);
 
-      for (final page in ['Cases', 'Rules', 'New payment']) {
-        await tester.tap(find.text(page).first);
+      Future<void> open(String page) async {
+        // Narrow screens keep the menu in a drawer.
+        if (size.width < 860) {
+          await tester.tap(find.byTooltip('Open navigation menu'));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.widgetWithText(ListTile, page));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: page);
       }
 
-      await tester.tap(find.text('Cases').first);
-      await tester.pumpAndSettle();
+      for (final page in [
+        'Cases', 'Rules', 'New payment', 'Users', 'Audit log', 'Cases'
+      ]) {
+        await open(page);
+      }
+
       await tester.tap(find.text(txn['merchantName']! as String));
       await tester.pumpAndSettle();
       expect(find.text('Why this decision'), findsOneWidget);

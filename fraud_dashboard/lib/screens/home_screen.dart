@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
+import '../widgets/common.dart';
+import '../widgets/form_dialog.dart';
+import 'audit_screen.dart';
 import 'cases_screen.dart';
 import 'dashboard_screen.dart';
 import 'new_transaction_screen.dart';
 import 'rules_screen.dart';
+import 'users_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiClient api;
@@ -27,13 +31,46 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _select(int index) => setState(() => _index = index);
 
+  Future<void> _changePassword() async {
+    final values = await askFor(
+      context,
+      title: 'Change password',
+      labels: ['Current password', 'New password (8 or more characters)'],
+    );
+    if (values == null || !mounted) return;
+    try {
+      await widget.api.changePassword(values[0], values[1]);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+      return;
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Password changed'),
+        content: const Text('Sign in again with your new password.'),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK')),
+        ],
+      ),
+    );
+    widget.onSignOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = <(IconData, String)>[
       (Icons.dashboard_outlined, 'Overview'),
       (Icons.folder_open_outlined, 'Cases'),
       (Icons.tune, 'Rules'),
-      if (widget.api.isAdmin) (Icons.add_card_outlined, 'New payment'),
+      if (widget.api.isAdmin) ...[
+        (Icons.add_card_outlined, 'New payment'),
+        (Icons.group_outlined, 'Users'),
+        (Icons.history, 'Audit log'),
+      ],
     ];
     final key = ValueKey('$_index-$_refresh');
     final body = switch (_index) {
@@ -41,7 +78,9 @@ class _HomeScreenState extends State<HomeScreen> {
           key: key, api: widget.api, onViewCases: () => _select(1)),
       1 => CasesScreen(key: key, api: widget.api),
       2 => RulesScreen(key: key, api: widget.api),
-      _ => NewTransactionScreen(key: key, api: widget.api),
+      3 => NewTransactionScreen(key: key, api: widget.api),
+      4 => UsersScreen(key: key, api: widget.api),
+      _ => AuditScreen(key: key, api: widget.api),
     };
     final wide = MediaQuery.sizeOf(context).width >= 860;
     final actions = [
@@ -56,36 +95,46 @@ class _HomeScreenState extends State<HomeScreen> {
         onPressed: widget.onToggleTheme,
       ),
       IconButton(
+        tooltip: 'Change password',
+        icon: const Icon(Icons.key_outlined),
+        onPressed: _changePassword,
+      ),
+      IconButton(
         tooltip: 'Sign out',
         icon: const Icon(Icons.logout),
         onPressed: widget.onSignOut,
       ),
     ];
 
+    Widget sidebar(ValueChanged<int> onSelect) => _Sidebar(
+          items: items,
+          selected: _index,
+          onSelect: onSelect,
+          username: widget.api.username,
+          role: widget.api.isAdmin ? 'Administrator' : 'Analyst',
+        );
+
     if (!wide) {
       return Scaffold(
         appBar: AppBar(title: const Text('Fraud Desk'), actions: actions),
-        body: body,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _select,
-          destinations: [
-            for (final (icon, label) in items)
-              NavigationDestination(icon: Icon(icon), label: label),
-          ],
+        drawer: Builder(
+          builder: (context) => Drawer(
+            width: 232,
+            child: SafeArea(
+              child: sidebar((index) {
+                Scaffold.of(context).closeDrawer();
+                _select(index);
+              }),
+            ),
+          ),
         ),
+        body: body,
       );
     }
     return Scaffold(
       body: Row(
         children: [
-          _Sidebar(
-            items: items,
-            selected: _index,
-            onSelect: _select,
-            username: widget.api.username,
-            role: widget.api.isAdmin ? 'Administrator' : 'Analyst',
-          ),
+          sidebar(_select),
           Expanded(
             child: Column(
               children: [

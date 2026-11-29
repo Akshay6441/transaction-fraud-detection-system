@@ -1,7 +1,7 @@
 package com.amex.prep.transactionservice.service;
 
 import com.amex.prep.transactionservice.dto.RuleUpdateRequest;
-import com.amex.prep.transactionservice.exception.RuleException;
+import com.amex.prep.transactionservice.exception.ApiException;
 import com.amex.prep.transactionservice.model.FraudRule;
 import com.amex.prep.transactionservice.repository.FraudRuleRepository;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ import static org.mockito.Mockito.when;
 class RuleServiceTest {
 
     private final FraudRuleRepository repository = mock(FraudRuleRepository.class);
-    private final RuleService service = new RuleService(repository);
+    private final RuleService service = new RuleService(repository, mock(AuditService.class));
 
     private RuleUpdateRequest request(String threshold) {
         RuleUpdateRequest request = new RuleUpdateRequest();
@@ -48,6 +48,6 @@ class RuleServiceTest {
         stored("MODEL_SCORE");
 
         assertThatThrownBy(() -> service.update("MODEL_SCORE", request("2"), "admin"))
-                .isInstanceOf(RuleException.class);
+                .isInstanceOf(ApiException.class);
     }
 }
