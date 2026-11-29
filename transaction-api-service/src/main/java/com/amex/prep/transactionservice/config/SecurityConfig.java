@@ -37,6 +37,8 @@ public class SecurityConfig {
                                 "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/transactions").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/rules/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/lists").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/lists/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/users/**", "/api/v1/audit/**").hasRole("ADMIN")
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ANALYST", "ADMIN")
@@ -57,7 +59,7 @@ public class SecurityConfig {
             @Value("${app.security.cors-origins:http://localhost:5000}") String origins) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
-        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);

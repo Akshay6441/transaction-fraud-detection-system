@@ -3,6 +3,7 @@ import '../models/transaction.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/notes_panel.dart';
 
 class CaseDetailScreen extends StatefulWidget {
   final ApiClient api;
@@ -67,6 +68,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
           final left = Column(children: [
             _why(txn),
             if (txn.needsReview) _review(),
+            NotesPanel(api: widget.api, id: widget.id),
           ]);
           final right = Column(children: [
             _risk(txn),

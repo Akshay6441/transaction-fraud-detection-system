@@ -2,8 +2,10 @@ package com.amex.prep.fraudcheckservice.service;
 
 import com.amex.prep.fraudcheckservice.dto.TransactionEvent;
 import com.amex.prep.fraudcheckservice.model.FraudRule;
+import com.amex.prep.fraudcheckservice.model.ListEntry;
 import com.amex.prep.fraudcheckservice.model.TransactionStatus;
 import com.amex.prep.fraudcheckservice.repository.FraudRuleRepository;
+import com.amex.prep.fraudcheckservice.repository.ListEntryRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,11 +31,16 @@ public class FraudCheckService {
     private final CustomerHistoryService historyService;
     private final MlScoringClient mlScoringClient;
     private final ObjectMapper objectMapper;
+    private final ListEntryRepository listRepository;
 
     private record Triggered(String name, String detail) {
     }
 
     public FraudDecision evaluate(TransactionEvent event) {
+        Optional<FraudDecision> listed = listDecision(event);
+        if (listed.isPresent()) {
+            return listed.get();
+        }
         CustomerHistory history = historyService.load(event);
         double amount = event.getAmount().doubleValue();
         boolean foreign = event.getCountry() != null && !event.getCountry().equals("IN");
@@ -98,15 +106,50 @@ public class FraudCheckService {
             reason += " (model unavailable)";
         }
         List<MlScoringClient.Factor> factors = score.map(MlScoringClient.Score::reasons).orElse(null);
+        return new FraudDecision(
+                triggered.isEmpty() ? TransactionStatus.APPROVED : TransactionStatus.FLAGGED_FOR_REVIEW,
+                score.map(MlScoringClient.Score::probability).orElse(null),
+                score.isPresent() ? "MODEL_AND_RULES" : "RULES",
+                reason,
+                details(triggered, factors == null ? List.of() : factors));
+    }
+
+    /** A list match decides immediately. If both lists match, the block list wins. */
+    private Optional<FraudDecision> listDecision(TransactionEvent event) {
+        Map<String, String> subjects = new LinkedHashMap<>();
+        addSubject(subjects, "CUSTOMER", event.getCustomerId());
+        addSubject(subjects, "DEVICE", event.getDeviceId());
+        addSubject(subjects, "MERCHANT", event.getMerchantName());
+        if (subjects.isEmpty()) {
+            return Optional.empty();
+        }
+        List<ListEntry> matches = listRepository.findBySubjectValueIn(subjects.values()).stream()
+                .filter(e -> e.getSubjectValue().equals(subjects.get(e.getSubjectType())))
+                .toList();
+        return matches.stream().filter(e -> e.getListType().equals("BLOCK")).findFirst()
+                .or(() -> matches.stream().findFirst())
+                .map(entry -> {
+                    boolean blocked = entry.getListType().equals("BLOCK");
+                    String name = blocked ? "Block list" : "Allow list";
+                    String detail = entry.getSubjectType().charAt(0)
+                            + entry.getSubjectType().substring(1).toLowerCase(Locale.ROOT)
+                            + " " + entry.getSubjectValue() + " is on the " + name.toLowerCase(Locale.ROOT);
+                    return new FraudDecision(
+                            blocked ? TransactionStatus.REJECTED : TransactionStatus.APPROVED,
+                            null, blocked ? "BLOCK_LIST" : "ALLOW_LIST", detail,
+                            details(blocked ? List.of(new Triggered(name, detail)) : List.of(), List.of()));
+                });
+    }
+
+    private static void addSubject(Map<String, String> subjects, String type, String value) {
+        if (value != null && !value.isBlank()) {
+            subjects.put(type, value.trim().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private String details(List<Triggered> rules, List<MlScoringClient.Factor> factors) {
         try {
-            return new FraudDecision(
-                    triggered.isEmpty() ? TransactionStatus.APPROVED : TransactionStatus.FLAGGED_FOR_REVIEW,
-                    score.map(MlScoringClient.Score::probability).orElse(null),
-                    score.isPresent() ? "MODEL_AND_RULES" : "RULES",
-                    reason,
-                    objectMapper.writeValueAsString(Map.of(
-                            "rules", triggered,
-                            "factors", factors == null ? List.of() : factors)));
+            return objectMapper.writeValueAsString(Map.of("rules", rules, "factors", factors));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not serialise decision details", e);
         }

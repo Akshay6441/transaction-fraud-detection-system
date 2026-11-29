@@ -138,4 +138,26 @@ actions = {entry["action"] for entry in json.loads(text)["items"]}
 assert {"USER_CREATED", "USER_UPDATED", "PASSWORD_CHANGED", "LOGIN_FAILED", "RULE_UPDATED",
         "PAYMENT_CREATED", "PAYMENT_APPROVED"} <= actions, actions
 
+# Block and allow lists decide before the rules do.
+lists = API + "/api/v1/lists"
+assert call("OPTIONS", lists + "/1", headers={
+    "Origin": WEB, "Access-Control-Request-Method": "DELETE",
+    "Access-Control-Request-Headers": "authorization"})[0] == 200
+block = {"listType": "BLOCK", "subjectType": "DEVICE", "value": "Stolen-Phone", "reason": "Reported"}
+assert call("POST", lists, ANALYST, block)[0] == 403
+status, text = call("POST", lists, ADMIN, block)
+assert status == 201, (status, text)
+blocked_id = json.loads(text)["id"]
+blocked = create(50, "Blocked", deviceId="stolen-phone")
+assert blocked["status"] == "REJECTED" and blocked["decisionSource"] == "BLOCK_LIST", blocked
+assert call("POST", lists, ADMIN, {"listType": "ALLOW", "subjectType": "CUSTOMER", "value": "Trusted"})[0] == 201
+assert create(90000, "Trusted")["decisionSource"] == "ALLOW_LIST"
+assert call("DELETE", f"{lists}/{blocked_id}", ADMIN)[0] == 204
+assert create(50, "Unblocked", deviceId="stolen-phone")["status"] == "APPROVED"
+
+notes = API + f"/api/v1/transactions/{blocked['id']}/notes"
+assert call("POST", notes, ANALYST, {"note": "Customer confirmed the phone was stolen"})[0] == 201
+status, text = call("GET", notes, ADMIN)
+assert status == 200 and json.loads(text)[0]["author"] == "analyst", (status, text)
+
 print("End-to-end test passed")

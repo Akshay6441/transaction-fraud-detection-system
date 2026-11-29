@@ -70,6 +70,35 @@ class AuditPage {
         totalPages = json['totalPages'] as int;
 }
 
+class ListItem {
+  final int id;
+  final String listType;
+  final String subjectType;
+  final String value;
+  final String? reason;
+  final String createdBy;
+
+  ListItem.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as int,
+        listType = json['listType'] as String,
+        subjectType = json['subjectType'] as String,
+        value = json['subjectValue'] as String,
+        reason = json['reason'] as String?,
+        createdBy = json['createdBy'] as String;
+}
+
+class CaseNote {
+  final String author;
+  final String note;
+  final DateTime? createdAt;
+
+  CaseNote.fromJson(Map<String, dynamic> json)
+      : author = json['author'] as String,
+        note = json['note'] as String,
+        createdAt =
+            DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal();
+}
+
 class Txn {
   final String? customerId;
   final String? merchantCategory;

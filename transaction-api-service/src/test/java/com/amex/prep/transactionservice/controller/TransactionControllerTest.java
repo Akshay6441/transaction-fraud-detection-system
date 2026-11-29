@@ -7,6 +7,8 @@ import com.amex.prep.transactionservice.model.AppUser;
 import com.amex.prep.transactionservice.model.Role;
 import com.amex.prep.transactionservice.repository.AppUserRepository;
 import com.amex.prep.transactionservice.service.AuditService;
+import com.amex.prep.transactionservice.service.ListService;
+import com.amex.prep.transactionservice.service.NoteService;
 import com.amex.prep.transactionservice.service.UserService;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
@@ -34,7 +36,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = {TransactionController.class, AuthController.class, RuleController.class,
-        UserController.class, AuditController.class})
+        UserController.class, AuditController.class,
+        ListController.class, NoteController.class})
 @Import({SecurityConfig.class, UserService.class})
 @WithMockUser(username = "admin", roles = "ADMIN")
 class TransactionControllerTest {
@@ -53,6 +56,12 @@ class TransactionControllerTest {
 
     @MockBean
     private AuditService auditService;
+
+    @MockBean
+    private ListService listService;
+
+    @MockBean
+    private NoteService noteService;
 
     @MockBean
     private AppUserRepository userRepository;
@@ -172,6 +181,22 @@ class TransactionControllerTest {
     void createUser_rejectsShortPassword() throws Exception {
         mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"priya\",\"password\":\"short\",\"role\":\"ANALYST\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles = "ANALYST")
+    void analystCanReadListsAndAddNotes_butNotChangeLists() throws Exception {
+        mockMvc.perform(get("/api/v1/lists")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/lists").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"listType\":\"ALLOW\",\"subjectType\":\"CUSTOMER\",\"value\":\"a\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/lists/1")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/transactions/txn-1/notes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"Called the customer\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/transactions/txn-1/notes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\" \"}"))
                 .andExpect(status().isBadRequest());
     }
 

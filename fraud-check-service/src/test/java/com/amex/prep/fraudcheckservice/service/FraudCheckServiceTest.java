@@ -2,8 +2,10 @@ package com.amex.prep.fraudcheckservice.service;
 
 import com.amex.prep.fraudcheckservice.dto.TransactionEvent;
 import com.amex.prep.fraudcheckservice.model.FraudRule;
+import com.amex.prep.fraudcheckservice.model.ListEntry;
 import com.amex.prep.fraudcheckservice.model.TransactionStatus;
 import com.amex.prep.fraudcheckservice.repository.FraudRuleRepository;
+import com.amex.prep.fraudcheckservice.repository.ListEntryRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
@@ -22,8 +24,9 @@ class FraudCheckServiceTest {
     private final FraudRuleRepository rules = mock(FraudRuleRepository.class);
     private final CustomerHistoryService histories = mock(CustomerHistoryService.class);
     private final MlScoringClient model = mock(MlScoringClient.class);
+    private final ListEntryRepository lists = mock(ListEntryRepository.class);
     private final FraudCheckService service =
-            new FraudCheckService(rules, histories, model, new ObjectMapper());
+            new FraudCheckService(rules, histories, model, new ObjectMapper(), lists);
 
     private FraudDecision evaluate(String amount, String country, CustomerHistory history,
                                    Double probability, FraudRule... active) {
@@ -72,6 +75,32 @@ class FraudCheckServiceTest {
                 "Rapid payments", "Unusual amount", "New device", "Foreign payment");
         assertThat(decision.source()).isEqualTo("RULES");
         assertThat(decision.riskScore()).isNull();
+    }
+
+    @Test
+    void blockListWinsOverAllowList() {
+        when(lists.findBySubjectValueIn(any())).thenReturn(List.of(
+                new ListEntry(1L, "ALLOW", "CUSTOMER", "a"),
+                new ListEntry(2L, "BLOCK", "DEVICE", "laptop-9")));
+        TransactionEvent event = TransactionEvent.builder().transactionId("txn-1").customerId("a")
+                .deviceId("Laptop-9").amount(new BigDecimal("10")).createdAt(Instant.now()).build();
+
+        FraudDecision decision = service.evaluate(event);
+
+        assertThat(decision.status()).isEqualTo(TransactionStatus.REJECTED);
+        assertThat(decision.source()).isEqualTo("BLOCK_LIST");
+    }
+
+    @Test
+    void allowListSkipsTheRules() {
+        when(lists.findBySubjectValueIn(any())).thenReturn(List.of(
+                new ListEntry(1L, "ALLOW", "CUSTOMER", "a")));
+
+        FraudDecision decision = evaluate("90000", "IN", NEW_CUSTOMER, null,
+                rule("HIGH_AMOUNT", "50000"));
+
+        assertThat(decision.status()).isEqualTo(TransactionStatus.APPROVED);
+        assertThat(decision.source()).isEqualTo("ALLOW_LIST");
     }
 
     @Test

@@ -97,6 +97,35 @@ class ApiClient {
   Future<AuditPage> audit({int page = 0}) async => AuditPage.fromJson(
       await _send('GET', '/api/v1/audit?page=$page&size=20'));
 
+  Future<List<ListItem>> lists() async => [
+        for (final item in await _send('GET', '/api/v1/lists') as List)
+          ListItem.fromJson(item as Map<String, dynamic>),
+      ];
+
+  Future<void> addToList(
+      String listType, String subjectType, String value, String reason) async {
+    await _send('POST', '/api/v1/lists', {
+      'listType': listType,
+      'subjectType': subjectType,
+      'value': value,
+      if (reason.isNotEmpty) 'reason': reason,
+    });
+  }
+
+  Future<void> removeFromList(int id) async {
+    await _send('DELETE', '/api/v1/lists/$id');
+  }
+
+  Future<List<CaseNote>> notes(String id) async => [
+        for (final note
+            in await _send('GET', '/api/v1/transactions/$id/notes') as List)
+          CaseNote.fromJson(note as Map<String, dynamic>),
+      ];
+
+  Future<void> addNote(String id, String note) async {
+    await _send('POST', '/api/v1/transactions/$id/notes', {'note': note});
+  }
+
   Future<dynamic> _send(String method, String path,
       [Map<String, dynamic>? body]) async {
     final http.Response response;

@@ -6,6 +6,7 @@ import '../widgets/form_dialog.dart';
 import 'audit_screen.dart';
 import 'cases_screen.dart';
 import 'dashboard_screen.dart';
+import 'lists_screen.dart';
 import 'new_transaction_screen.dart';
 import 'rules_screen.dart';
 import 'users_screen.dart';
@@ -62,26 +63,41 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final items = <(IconData, String)>[
-      (Icons.dashboard_outlined, 'Overview'),
-      (Icons.folder_open_outlined, 'Cases'),
-      (Icons.tune, 'Rules'),
-      if (widget.api.isAdmin) ...[
-        (Icons.add_card_outlined, 'New payment'),
-        (Icons.group_outlined, 'Users'),
-        (Icons.history, 'Audit log'),
+    final api = widget.api;
+    final pages = <(IconData, String, Widget Function(Key))>[
+      (
+        Icons.dashboard_outlined,
+        'Overview',
+        (key) => DashboardScreen(
+            key: key, api: api, onViewCases: () => _select(1))
+      ),
+      (
+        Icons.folder_open_outlined,
+        'Cases',
+        (key) => CasesScreen(key: key, api: api)
+      ),
+      (Icons.tune, 'Rules', (key) => RulesScreen(key: key, api: api)),
+      (Icons.rule, 'Lists', (key) => ListsScreen(key: key, api: api)),
+      if (api.isAdmin) ...[
+        (
+          Icons.add_card_outlined,
+          'New payment',
+          (key) => NewTransactionScreen(key: key, api: api)
+        ),
+        (
+          Icons.group_outlined,
+          'Users',
+          (key) => UsersScreen(key: key, api: api)
+        ),
+        (
+          Icons.history,
+          'Audit log',
+          (key) => AuditScreen(key: key, api: api)
+        ),
       ],
     ];
-    final key = ValueKey('$_index-$_refresh');
-    final body = switch (_index) {
-      0 => DashboardScreen(
-          key: key, api: widget.api, onViewCases: () => _select(1)),
-      1 => CasesScreen(key: key, api: widget.api),
-      2 => RulesScreen(key: key, api: widget.api),
-      3 => NewTransactionScreen(key: key, api: widget.api),
-      4 => UsersScreen(key: key, api: widget.api),
-      _ => AuditScreen(key: key, api: widget.api),
-    };
+    final items = [for (final (icon, label, _) in pages) (icon, label)];
+    final body = pages[_index].$3(ValueKey('$_index-$_refresh'));
     final wide = MediaQuery.sizeOf(context).width >= 860;
     final actions = [
       IconButton(

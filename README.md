@@ -40,6 +40,8 @@ The sections about the ULB dataset below describe the separate `/score` model.
 ## Features
 
 - User accounts stored with BCrypt hashes, admin and analyst roles (HTTP Basic)
+- Allow and block lists for customers, devices and merchants (block wins), applied before the rules
+- Case notes that cannot be edited or deleted
 - Audit log of payments, reviews, rule and user changes, and failed sign-ins
 - Restricted CORS and per-client rate limiting
 - Search, filters, pagination, statistics, case history and one-time review decisions
@@ -84,6 +86,9 @@ Stop with `docker compose --profile apps down`.
 | `PUT /api/v1/auth/password` | any | Change your own password |
 | `GET`, `POST /api/v1/users` | admin | List or add users |
 | `PATCH /api/v1/users/{username}` | admin | Disable, change role or reset password |
+| `GET /api/v1/lists` | any | Allow and block lists |
+| `POST /api/v1/lists`, `DELETE /api/v1/lists/{id}` | admin | Add or remove a list entry |
+| `GET`, `POST /api/v1/transactions/{id}/notes` | any | Case notes |
 | `GET /api/v1/audit` | admin | Who did what, newest first |
 | `GET /api/v1/transactions/search?status=&q=&page=&size=` | any | Search with pagination |
 | `GET /api/v1/transactions/stats` | any | Dashboard totals |

@@ -86,6 +86,27 @@ Object respond(String path) {
       'page': 0, 'size': 20, 'totalElements': 1, 'totalPages': 1
     };
   }
+  if (path.endsWith('/lists')) {
+    return [
+      {
+        'id': 1,
+        'listType': 'BLOCK',
+        'subjectType': 'DEVICE',
+        'subjectValue': 'a-very-long-device-identifier-that-must-be-shortened',
+        'reason': 'Reported stolen',
+        'createdBy': 'admin'
+      }
+    ];
+  }
+  if (path.endsWith('/notes')) {
+    return [
+      {
+        'author': 'analyst',
+        'note': 'Called the customer',
+        'createdAt': '2026-01-01T10:00:00Z'
+      }
+    ];
+  }
   return txn;
 }
 
@@ -123,7 +144,8 @@ void main() {
       }
 
       for (final page in [
-        'Cases', 'Rules', 'New payment', 'Users', 'Audit log', 'Cases'
+        'Cases', 'Rules', 'Lists', 'New payment', 'Users', 'Audit log',
+        'Cases'
       ]) {
         await open(page);
       }
