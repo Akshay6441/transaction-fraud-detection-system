@@ -14,7 +14,6 @@ dependencies:
   # HTTP client — used by FraudApi to call the scoring endpoint
   http: ^1.2.2
   # Typewriter / monospace fonts for the "fraud desk" aesthetic
-  google_fonts: ^6.2.1
   # Currency and number formatting
   intl: ^0.19.0
 

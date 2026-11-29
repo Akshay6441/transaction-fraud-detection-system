@@ -29,11 +29,9 @@ class _CasesScreenState extends State<CasesScreen> {
   Future<TxnPage> _load() =>
       widget.api.search(status: _status, query: _query, page: _page);
 
-  void _reload() {
-    setState(() {
-      _result = _load();
-    });
-  }
+  void _reload() => setState(() {
+        _result = _load();
+      });
 
   Future<void> _open(Txn txn) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -44,29 +42,29 @@ class _CasesScreenState extends State<CasesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return PageBody(
+      title: 'Cases',
+      subtitle: 'Search payments and decide flagged ones',
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              labelText: 'Search merchant or cardholder, then press Enter',
-            ),
-            onSubmitted: (text) {
-              _query = text.trim();
-              _page = 0;
-              _reload();
-            },
+        TextField(
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            hintText: 'Search merchant or cardholder, then press Enter',
           ),
+          onSubmitted: (text) {
+            _query = text.trim();
+            _page = 0;
+            _reload();
+          },
         ),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
-          runSpacing: 4,
+          runSpacing: 8,
           children: [
             for (final status in _filters)
               ChoiceChip(
-                label: Text(status == null ? 'ALL' : statusLabel(status)),
+                label: Text(status == null ? 'All' : statusLabel(status)),
                 selected: _status == status,
                 onSelected: (_) {
                   _status = status;
@@ -76,69 +74,52 @@ class _CasesScreenState extends State<CasesScreen> {
               ),
           ],
         ),
-        Expanded(
-          child: AsyncView<TxnPage>(
-            future: _result,
-            onRetry: _reload,
-            builder: _list,
-          ),
-        ),
+        const SizedBox(height: 16),
+        AsyncView<TxnPage>(
+            future: _result, onRetry: _reload, builder: _list),
       ],
     );
   }
 
   Widget _list(TxnPage result) {
     if (result.items.isEmpty) {
-      return const Center(child: Text('No matching cases.'));
+      return const Panel(child: Text('No matching cases.'));
     }
-    return Column(
-      children: [
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.all(8),
-            itemCount: result.items.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (context, index) {
-              final txn = result.items[index];
-              return ListTile(
-                title: Text(txn.merchantName),
-                subtitle: Text('${txn.cardHolderName}  |  '
-                    '${money(txn.amount, txn.currency)}\n${when(txn.createdAt)}'),
-                isThreeLine: true,
-                trailing: StatusStamp(txn.status),
-                onTap: () => _open(txn),
-              );
-            },
-          ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: 'Previous page',
-              icon: const Icon(Icons.chevron_left),
-              onPressed: result.page > 0
-                  ? () {
-                      _page = result.page - 1;
-                      _reload();
-                    }
-                  : null,
-            ),
-            Text('Page ${result.page + 1} of ${result.totalPages} '
-                '(${result.totalElements} cases)'),
-            IconButton(
-              tooltip: 'Next page',
-              icon: const Icon(Icons.chevron_right),
-              onPressed: result.page + 1 < result.totalPages
-                  ? () {
-                      _page = result.page + 1;
-                      _reload();
-                    }
-                  : null,
-            ),
+    VoidCallback? go(int page) => page >= 0 && page < result.totalPages
+        ? () {
+            _page = page;
+            _reload();
+          }
+        : null;
+    return Panel(
+      child: Column(
+        children: [
+          for (final txn in result.items) ...[
+            TxnTile(txn: txn, onTap: () => _open(txn)),
+            const Divider(height: 1),
           ],
-        ),
-      ],
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Previous page',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: go(result.page - 1),
+              ),
+              Flexible(
+                child: Text('Page ${result.page + 1} of ${result.totalPages} '
+                    '(${result.totalElements})'),
+              ),
+              IconButton(
+                tooltip: 'Next page',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: go(result.page + 1),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

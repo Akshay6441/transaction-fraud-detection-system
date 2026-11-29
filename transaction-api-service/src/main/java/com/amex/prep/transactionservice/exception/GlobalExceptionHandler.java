@@ -71,6 +71,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "Invalid value for parameter: " + ex.getName());
     }
 
+    @ExceptionHandler(RuleException.class)
+    public ResponseEntity<Map<String, Object>> handleRule(RuleException ex) {
+        return buildResponse(ex.getStatus(), ex.getMessage());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
         // Log the detail server-side; do not expose internals to the client.

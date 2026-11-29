@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fraud_dashboard/models/case_transaction.dart';
 import 'package:fraud_dashboard/services/api_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -35,11 +34,5 @@ void main() {
     });
     final page = await api.search(status: 'APPROVED', query: 'big store');
     expect(page.items, isEmpty);
-  });
-
-  test('features leave out the amount', () {
-    final features = samplePool.first.toFeatures();
-    expect(features.length, 29);
-    expect(features.containsKey('Amount'), isFalse);
   });
 }

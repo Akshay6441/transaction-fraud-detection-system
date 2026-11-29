@@ -46,3 +46,12 @@ Interactive API docs: http://localhost:8000/docs
 pip install -r requirements-dev.txt
 pytest tests
 ```
+
+## Two models
+
+| Model | Endpoint | Used by the app | Data |
+|---|---|---|---|
+| `model_txn.json` | `/score/transaction` | Yes | Synthetic payments (`src/train_transaction_model.py`) |
+| `model.json` | `/score` | No | ULB card dataset (`src/train_fraud_model.py`) |
+
+The synthetic model's metrics only show that it learned the data generator, not real-world accuracy.

@@ -34,8 +34,11 @@ class TransactionEventConsumerTest {
     @InjectMocks
     private TransactionEventConsumer consumer;
 
-    private final TransactionEvent event = new TransactionEvent(
-            "txn-1", "Akshay", "Diwali Bazaar", new BigDecimal("75000"), "INR", Instant.now(), null);
+    private final TransactionEvent event = TransactionEvent.builder()
+            .transactionId("txn-1")
+            .amount(new BigDecimal("75000"))
+            .createdAt(Instant.now())
+            .build();
 
     private TransactionRecord recordWith(TransactionStatus status) {
         TransactionRecord record = new TransactionRecord();
@@ -43,7 +46,7 @@ class TransactionEventConsumerTest {
         record.setStatus(status);
         when(repository.findById("txn-1")).thenReturn(Optional.of(record));
         when(fraudCheckService.evaluate(event)).thenReturn(
-                new FraudDecision(TransactionStatus.FLAGGED_FOR_REVIEW, null, "RULE", "test"));
+                new FraudDecision(TransactionStatus.FLAGGED_FOR_REVIEW, null, "RULES", "test", "{}"));
         return record;
     }
 

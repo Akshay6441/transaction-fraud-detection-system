@@ -16,9 +16,26 @@ Flutter web ──REST + login──▶ Transaction API ──▶ PostgreSQL (tr
 
 1. An admin submits a transaction. It is saved as `PENDING` together with an outbox event.
 2. The publisher sends the event to Kafka, retrying until the broker confirms it.
-3. The fraud service flags it if the amount is above 50,000 **or** the model marks it as fraud.
-   The model is used only when `Time` and `V1`-`V28` are supplied; if it is unavailable, the rule applies.
+3. The fraud service compares the payment with the customer's history, scores it with the model and
+   applies the configured rules. Any triggered rule flags it, with the reasons saved. If the model is
+   unavailable, the other rules still apply.
 4. An analyst approves or rejects flagged cases in the dashboard.
+
+## Fraud rules (editable in the dashboard)
+
+| Rule | Default | Flags when |
+|---|---|---|
+| High amount | 50,000 | Amount is above the limit (INR) |
+| Rapid payments | 3 | Customer already made that many payments in 10 minutes |
+| Unusual amount | 5x | Amount exceeds that multiple of the average (3+ approved payments) |
+| New device | 10,000 | Unrecognised device and amount above the limit |
+| Foreign payment | 5,000 | Country is not IN and amount above the limit |
+| Model risk score | 0.25 | Model probability reaches the limit |
+
+The application model is trained on **synthetic data** (ROC-AUC 0.918, PR-AUC 0.452; at 0.25 precision
+0.47 and recall 0.46; at 0.5 precision 0.69 and recall 0.24). These show it learned the data generator,
+not real-world accuracy. Retrain with `python src/train_transaction_model.py` in `ml-module`.
+The sections about the ULB dataset below describe the separate `/score` model.
 
 ## Features
 
@@ -57,7 +74,9 @@ Stop with `docker compose --profile apps down`.
 | Method and path | Role | Purpose |
 |---|---|---|
 | `GET /api/v1/auth/me` | any | Current user |
-| `POST /api/v1/transactions` | admin | Create (optional `features`) |
+| `POST /api/v1/transactions` | admin | Create (optional `customerId`, `merchantCategory`, `deviceId`, `country`) |
+| `GET /api/v1/rules` | any | List fraud rules |
+| `PUT /api/v1/rules/{code}` | admin | Enable or disable a rule, change its limit |
 | `GET /api/v1/transactions/search?status=&q=&page=&size=` | any | Search with pagination |
 | `GET /api/v1/transactions/stats` | any | Dashboard totals |
 | `GET /api/v1/transactions/{id}` | any | Case detail |
@@ -221,8 +240,8 @@ Set `API_KEY` on the function to protect `/score`.
 
 ## Limitations
 
-- The model was designed for the ULB dataset's anonymised features (amounts in EUR). Supplying sample
-  features with rupee amounts demonstrates integration, not real fraud detection.
+- Both models are demonstrations. Real use needs real, authorised data and validation.
+- Only INR is supported. Country and device are supplied by the caller and are not verified.
 - Two fixed users and HTTP Basic suit a demo. Production needs HTTPS and an identity provider.
 - Rate limiting is per instance. The outbox publisher can send duplicates if several instances run.
 - Both services share one database.

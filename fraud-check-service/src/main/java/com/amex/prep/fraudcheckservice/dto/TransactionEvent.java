@@ -1,12 +1,12 @@
 package com.amex.prep.fraudcheckservice.dto;
 
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Map;
 
 /**
  * Must match the JSON shape published by transaction-api-service's
@@ -17,6 +17,7 @@ import java.util.Map;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@Builder
 public class TransactionEvent {
     private String transactionId;
     private String cardHolderName;
@@ -24,6 +25,8 @@ public class TransactionEvent {
     private BigDecimal amount;
     private String currency;
     private Instant createdAt;
-    /** Optional model inputs (Time, V1-V28). */
-    private Map<String, Double> features;
+    private String customerId;
+    private String merchantCategory;
+    private String deviceId;
+    private String country;
 }

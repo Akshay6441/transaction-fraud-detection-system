@@ -38,8 +38,6 @@ spring:
 app:
   kafka:
     topic: transaction-events
-  fraud:
-    high-amount-threshold: ${APP_FRAUD_THRESHOLD_AMOUNT:50000}
   ml:
-    url: ${ML_API_URL:http://localhost:8000} # set empty to use the rule only
+    url: ${ML_API_URL:http://localhost:8000} # set empty to use rules only
     api-key: ${ML_API_KEY:}

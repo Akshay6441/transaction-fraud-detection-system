@@ -44,6 +44,18 @@ public class Transaction {
 
     private String createdBy;
 
+    private String customerId;
+
+    private String merchantCategory;
+
+    private String deviceId;
+
+    private String country;
+
+    /** JSON describing triggered rules and model factors. */
+    @Column(columnDefinition = "text")
+    private String decisionDetails;
+
     /** Model fraud probability; null when only the rule was applied. */
     private Double riskScore;
 

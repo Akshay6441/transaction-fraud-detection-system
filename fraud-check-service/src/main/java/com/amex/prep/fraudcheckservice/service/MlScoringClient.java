@@ -1,6 +1,5 @@
 package com.amex.prep.fraudcheckservice.service;
 
-import com.amex.prep.fraudcheckservice.dto.TransactionEvent;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,17 +9,25 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 
-/** Calls the FastAPI /score endpoint. Returns empty when it cannot give a score. */
+/** Calls the FastAPI /score/transaction endpoint. Returns empty when it cannot give a score. */
 @Component
 @Slf4j
 public class MlScoringClient {
 
-    public record Score(@JsonProperty("fraud_probability") Double probability,
-                        @JsonProperty("is_fraud") Boolean fraud) {
+    public record Features(double amount, int hour,
+                           @JsonProperty("txns_last_10_min") long recentCount,
+                           @JsonProperty("amount_ratio") double amountRatio,
+                           @JsonProperty("new_device") boolean newDevice,
+                           boolean foreign, String category) {
+    }
+
+    public record Factor(String label, double impact) {
+    }
+
+    public record Score(@JsonProperty("fraud_probability") Double probability, List<Factor> reasons) {
     }
 
     private final RestClient restClient;
@@ -36,25 +43,21 @@ public class MlScoringClient {
         this.apiKey = apiKey;
     }
 
-    public Optional<Score> score(TransactionEvent event) {
-        if (restClient == null || event.getFeatures() == null) {
+    public Optional<Score> score(Features features) {
+        if (restClient == null) {
             return Optional.empty();
         }
-        Map<String, Object> body = new HashMap<>(event.getFeatures());
-        body.put("Amount", event.getAmount());
         try {
             Score score = restClient.post()
-                    .uri("/score")
+                    .uri("/score/transaction")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-API-Key", apiKey)
-                    .body(body)
+                    .body(features)
                     .retrieve()
                     .body(Score.class);
-            return Optional.ofNullable(score)
-                    .filter(s -> s.probability() != null && s.fraud() != null);
+            return Optional.ofNullable(score).filter(s -> s.probability() != null);
         } catch (RestClientException e) {
-            log.warn("ML scoring unavailable for [{}], using rule only: {}",
-                    event.getTransactionId(), e.getMessage());
+            log.warn("ML scoring unavailable, using rules only: {}", e.getMessage());
             return Optional.empty();
         }
     }

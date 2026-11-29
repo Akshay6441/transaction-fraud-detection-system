@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/api_client.dart';
-import 'theme/desk_theme.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runApp(const FraudDeskApp());
@@ -18,6 +18,11 @@ class FraudDeskApp extends StatefulWidget {
 class _FraudDeskAppState extends State<FraudDeskApp> {
   /// Held in memory only, so reloading the page signs the user out.
   ApiClient? _api;
+  ThemeMode _mode = ThemeMode.light;
+
+  void _toggleTheme() => setState(() {
+        _mode = _mode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -25,12 +30,18 @@ class _FraudDeskAppState extends State<FraudDeskApp> {
     return MaterialApp(
       // A new key on sign-in or sign-out clears any pages left on the stack.
       key: ValueKey(api),
-      title: 'The Fraud Desk',
+      title: 'Fraud Desk',
       debugShowCheckedModeBanner: false,
-      theme: buildDeskTheme(),
+      theme: buildAppTheme(Brightness.light),
+      darkTheme: buildAppTheme(Brightness.dark),
+      themeMode: _mode,
       home: api == null
           ? LoginScreen(onSignedIn: (client) => setState(() => _api = client))
-          : HomeScreen(api: api, onSignOut: () => setState(() => _api = null)),
+          : HomeScreen(
+              api: api,
+              onToggleTheme: _toggleTheme,
+              onSignOut: () => setState(() => _api = null),
+            ),
     );
   }
 }

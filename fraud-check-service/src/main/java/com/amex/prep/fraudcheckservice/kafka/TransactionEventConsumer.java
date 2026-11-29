@@ -39,6 +39,7 @@ public class TransactionEventConsumer {
                     record.setRiskScore(decision.riskScore());
                     record.setDecisionSource(decision.source());
                     record.setDecisionReason(decision.reason());
+                    record.setDecisionDetails(decision.details());
                     record.setScoredAt(Instant.now());
                     transactionRecordRepository.save(record);
                     log.info("Transaction [{}] marked as {}", event.getTransactionId(), decision.status());

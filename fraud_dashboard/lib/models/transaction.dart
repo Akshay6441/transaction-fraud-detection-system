@@ -1,4 +1,40 @@
+import 'dart:convert';
+
+class RuleHit {
+  final String name;
+  final String detail;
+  const RuleHit(this.name, this.detail);
+}
+
+class RiskFactor {
+  final String label;
+  final double impact;
+  const RiskFactor(this.label, this.impact);
+}
+
+class FraudRule {
+  final String code;
+  final String name;
+  final String description;
+  final bool enabled;
+  final double threshold;
+  final String? updatedBy;
+
+  FraudRule.fromJson(Map<String, dynamic> json)
+      : code = json['code'] as String,
+        name = json['name'] as String,
+        description = json['description'] as String,
+        enabled = json['enabled'] as bool,
+        threshold = (json['threshold'] as num).toDouble(),
+        updatedBy = json['updatedBy'] as String?;
+}
+
 class Txn {
+  final String? customerId;
+  final String? merchantCategory;
+  final String? deviceId;
+  final String? country;
+  final String? decisionDetails;
   final String id;
   final String cardHolderName;
   final String merchantName;
@@ -16,7 +52,12 @@ class Txn {
   final DateTime? reviewedAt;
 
   Txn.fromJson(Map<String, dynamic> json)
-      : id = json['id'] as String,
+      : customerId = json['customerId'] as String?,
+        merchantCategory = json['merchantCategory'] as String?,
+        deviceId = json['deviceId'] as String?,
+        country = json['country'] as String?,
+        decisionDetails = json['decisionDetails'] as String?,
+        id = json['id'] as String,
         cardHolderName = json['cardHolderName'] as String,
         merchantName = json['merchantName'] as String,
         amount = (json['amount'] as num).toDouble(),
@@ -33,6 +74,20 @@ class Txn {
         reviewedAt = _date(json['reviewedAt']);
 
   bool get needsReview => status == 'FLAGGED_FOR_REVIEW';
+
+  Map<String, dynamic> get _details => decisionDetails == null
+      ? const {}
+      : jsonDecode(decisionDetails!) as Map<String, dynamic>;
+
+  List<RuleHit> get ruleHits => [
+        for (final rule in (_details['rules'] as List?) ?? const [])
+          RuleHit(rule['name'] as String, rule['detail'] as String),
+      ];
+
+  List<RiskFactor> get riskFactors => [
+        for (final f in (_details['factors'] as List?) ?? const [])
+          RiskFactor(f['label'] as String, (f['impact'] as num).toDouble()),
+      ];
 
   static DateTime? _date(Object? value) =>
       value == null ? null : DateTime.parse(value as String).toLocal();

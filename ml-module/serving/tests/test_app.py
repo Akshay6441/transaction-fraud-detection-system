@@ -60,3 +60,23 @@ def test_score_requires_api_key_when_configured(client, monkeypatch):
     assert client.post("/score", json=payload()).status_code == 401
     ok = client.post("/score", json=payload(), headers={"X-API-Key": "secret"})
     assert ok.status_code == 200
+
+
+def payment(**changes):
+    base = {"amount": 800, "hour": 14, "txns_last_10_min": 0, "amount_ratio": 1.0,
+            "new_device": False, "foreign": False, "category": "GROCERY"}
+    return {**base, **changes}
+
+
+def test_payment_model_ranks_risky_above_normal(client):
+    normal = client.post("/score/transaction", json=payment()).json()
+    risky = client.post("/score/transaction", json=payment(
+        amount=45000, hour=2, txns_last_10_min=5, amount_ratio=15,
+        new_device=True, foreign=True, category="CRYPTO")).json()
+    assert normal["fraud_probability"] < 0.1
+    assert risky["fraud_probability"] > 0.5
+    assert risky["reasons"]
+
+
+def test_payment_rejects_unknown_category(client):
+    assert client.post("/score/transaction", json=payment(category="X")).status_code == 422

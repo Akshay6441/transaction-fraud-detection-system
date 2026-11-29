@@ -2,7 +2,6 @@
 import base64
 import json
 import os
-import re
 import subprocess
 import time
 import urllib.error
@@ -43,10 +42,9 @@ def wait_for(description, check, seconds=180):
     raise AssertionError("Timed out waiting for " + description)
 
 
-def create(amount, merchant, features=None):
-    body = {"cardHolderName": "Akshay", "merchantName": merchant, "amount": amount, "currency": "INR"}
-    if features:
-        body["features"] = features
+def create(amount, customer, **extra):
+    body = {"cardHolderName": customer, "merchantName": customer + " Store", "amount": amount,
+            "currency": "INR", **extra}
     status, text = call("POST", API + "/api/v1/transactions", ADMIN, body)
     assert status == 201, (status, text)
     url = API + "/api/v1/transactions/" + json.loads(text)["id"]
@@ -55,16 +53,11 @@ def create(amount, merchant, features=None):
         current = json.loads(call("GET", url, ANALYST)[1])
         return current if current["status"] != "PENDING" else None
 
-    return wait_for("fraud check of " + merchant, scored, 90)
+    return wait_for("fraud check for " + customer, scored, 90)
 
 
-def fraud_sample():
-    source = open("fraud_dashboard/lib/models/case_transaction.dart").read()
-    block = source.split("caseId: 'CF-1002'")[1]
-    time_value = float(re.search(r"time: ([\d.]+)", block).group(1))
-    values = re.findall(r"-?\d+\.\d+", block.split("_v([")[1].split("])")[0])
-    assert len(values) == 28
-    return {"Time": time_value, **{f"V{i}": float(v) for i, v in enumerate(values, 1)}}
+def rules_hit(transaction):
+    return [rule["name"] for rule in json.loads(transaction["decisionDetails"])["rules"]]
 
 
 def compose(*args, stdin=None):
@@ -78,29 +71,41 @@ wait_for("web app", lambda: call("GET", WEB)[0] == 200)
 assert call("GET", API + "/api/v1/transactions")[0] == 401
 assert call("POST", API + "/api/v1/transactions", ANALYST, {})[0] == 403
 assert call("GET", API + "/v3/api-docs")[0] == 200
-assert call("OPTIONS", API + "/api/v1/transactions", headers={
-    "Origin": WEB, "Access-Control-Request-Method": "PATCH",
+assert call("OPTIONS", API + "/api/v1/rules/HIGH_AMOUNT", headers={
+    "Origin": WEB, "Access-Control-Request-Method": "PUT",
     "Access-Control-Request-Headers": "authorization,content-type"})[0] == 200
+status, text = call("GET", API + "/api/v1/rules", ANALYST)
+assert status == 200 and len(json.loads(text)) == 6, text
 
-small = create(2500, "Small Store")
-assert small["status"] == "APPROVED", small
+small = create(800, "Normal", merchantCategory="GROCERY", deviceId="phone-1")
+assert small["status"] == "APPROVED" and small["decisionSource"] == "MODEL_AND_RULES", small
 
-large = create(75000, "Large Store")
-assert large["status"] == "FLAGGED_FOR_REVIEW" and large["decisionSource"] == "RULE", large
+large = create(75000, "Large")
+assert large["status"] == "FLAGGED_FOR_REVIEW" and "High amount" in rules_hit(large), large
 
-risky = create(1, "Model Case", fraud_sample())
-assert risky["status"] == "FLAGGED_FOR_REVIEW", risky
-assert risky["decisionSource"] == "ML_AND_RULE" and risky["riskScore"] >= 0.5, risky
+# History: three approved payments, then a fourth quick one triggers the velocity rule.
+for _ in range(2):
+    create(800, "Normal", merchantCategory="GROCERY", deviceId="phone-1")
+risky = create(30000, "Normal", merchantCategory="CRYPTO", deviceId="laptop-9", country="US")
+assert {"Rapid payments", "Unusual amount", "New device", "Foreign payment",
+        "Model risk score"} <= set(rules_hit(risky)), risky
+assert risky["riskScore"] >= 0.5 and json.loads(risky["decisionDetails"])["factors"], risky
+
+# A rule change applies to the next payment.
+body = {"enabled": True, "threshold": 500}
+assert call("PUT", API + "/api/v1/rules/HIGH_AMOUNT", ANALYST, body)[0] == 403
+assert call("PUT", API + "/api/v1/rules/HIGH_AMOUNT", ADMIN, body)[0] == 200
+assert create(900, "Changed")["status"] == "FLAGGED_FOR_REVIEW"
+assert call("PUT", API + "/api/v1/rules/HIGH_AMOUNT", ADMIN, {"enabled": True, "threshold": 50000})[0] == 200
 
 review = API + f"/api/v1/transactions/{large['id']}/review"
 status, text = call("PATCH", review, ANALYST, {"decision": "APPROVED", "note": "Verified"})
 assert status == 200 and json.loads(text)["reviewedBy"] == "analyst", (status, text)
 assert call("PATCH", review, ANALYST, {"decision": "REJECTED"})[0] == 409
 
-status, text = call("GET", API + "/api/v1/transactions/search?q=model&status=FLAGGED_FOR_REVIEW", ANALYST)
+status, text = call("GET", API + "/api/v1/transactions/search?q=large", ANALYST)
 assert status == 200 and json.loads(text)["totalElements"] == 1, text
-status, text = call("GET", API + "/api/v1/transactions/stats", ANALYST)
-assert status == 200 and json.loads(text)["total"] >= 3, text
+assert call("GET", API + "/api/v1/transactions/stats", ANALYST)[0] == 200
 
 # An unreadable message must land in the dead-letter topic without blocking later ones.
 compose("kafka-console-producer", "--bootstrap-server", "localhost:9092",

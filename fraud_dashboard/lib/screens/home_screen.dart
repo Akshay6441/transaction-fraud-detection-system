@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
 import '../services/api_client.dart';
-import '../theme/desk_theme.dart';
+import '../theme/app_theme.dart';
 import 'cases_screen.dart';
 import 'dashboard_screen.dart';
 import 'new_transaction_screen.dart';
+import 'rules_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiClient api;
   final VoidCallback onSignOut;
-  const HomeScreen({super.key, required this.api, required this.onSignOut});
+  final VoidCallback onToggleTheme;
+  const HomeScreen({
+    super.key,
+    required this.api,
+    required this.onSignOut,
+    required this.onToggleTheme,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -18,69 +25,160 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   int _refresh = 0;
 
+  void _select(int index) => setState(() => _index = index);
+
   @override
   Widget build(BuildContext context) {
-    final destinations = <(IconData, String)>[
-      (Icons.bar_chart, 'Dashboard'),
-      (Icons.folder_open, 'Cases'),
-      if (widget.api.isAdmin) (Icons.add_card, 'New'),
+    final items = <(IconData, String)>[
+      (Icons.dashboard_outlined, 'Overview'),
+      (Icons.folder_open_outlined, 'Cases'),
+      (Icons.tune, 'Rules'),
+      if (widget.api.isAdmin) (Icons.add_card_outlined, 'New payment'),
     ];
     final key = ValueKey('$_index-$_refresh');
     final body = switch (_index) {
-      0 => DashboardScreen(key: key, api: widget.api),
+      0 => DashboardScreen(
+          key: key, api: widget.api, onViewCases: () => _select(1)),
       1 => CasesScreen(key: key, api: widget.api),
+      2 => RulesScreen(key: key, api: widget.api),
       _ => NewTransactionScreen(key: key, api: widget.api),
     };
-    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final wide = MediaQuery.sizeOf(context).width >= 860;
+    final actions = [
+      IconButton(
+        tooltip: 'Refresh',
+        icon: const Icon(Icons.refresh),
+        onPressed: () => setState(() => _refresh++),
+      ),
+      IconButton(
+        tooltip: 'Light or dark theme',
+        icon: const Icon(Icons.brightness_6_outlined),
+        onPressed: widget.onToggleTheme,
+      ),
+      IconButton(
+        tooltip: 'Sign out',
+        icon: const Icon(Icons.logout),
+        onPressed: widget.onSignOut,
+      ),
+    ];
 
+    if (!wide) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Fraud Desk'), actions: actions),
+        body: body,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: _select,
+          destinations: [
+            for (final (icon, label) in items)
+              NavigationDestination(icon: Icon(icon), label: label),
+          ],
+        ),
+      );
+    }
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: DeskColors.paperShadow,
-        title: Text('THE FRAUD DESK', style: DeskType.display(size: 20)),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => setState(() => _refresh++),
+      body: Row(
+        children: [
+          _Sidebar(
+            items: items,
+            selected: _index,
+            onSelect: _select,
+            username: widget.api.username,
+            role: widget.api.isAdmin ? 'Administrator' : 'Analyst',
           ),
-          IconButton(
-            tooltip: 'Sign out ${widget.api.username}',
-            icon: const Icon(Icons.logout),
-            onPressed: widget.onSignOut,
+          Expanded(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: actions),
+                ),
+                Expanded(child: body),
+              ],
+            ),
           ),
         ],
       ),
-      body: SafeArea(
-        child: wide
-            ? Row(
-                children: [
-                  NavigationRail(
-                    backgroundColor: DeskColors.paper,
-                    labelType: NavigationRailLabelType.all,
-                    selectedIndex: _index,
-                    onDestinationSelected: (i) => setState(() => _index = i),
-                    destinations: [
-                      for (final (icon, label) in destinations)
-                        NavigationRailDestination(
-                            icon: Icon(icon), label: Text(label)),
-                    ],
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(child: body),
-                ],
-              )
-            : body,
-      ),
-      bottomNavigationBar: wide
-          ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: [
-                for (final (icon, label) in destinations)
-                  NavigationDestination(icon: Icon(icon), label: label),
-              ],
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  final List<(IconData, String)> items;
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final String username;
+  final String role;
+
+  const _Sidebar({
+    required this.items,
+    required this.selected,
+    required this.onSelect,
+    required this.username,
+    required this.role,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.navy,
+      child: SizedBox(
+        width: 232,
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 24, 20, 24),
+              child: Row(children: [
+                Icon(Icons.shield_outlined, color: Colors.white),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text('Fraud Desk',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800)),
+                ),
+              ]),
             ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                        selected: i == selected,
+                        selectedTileColor: AppColors.brand,
+                        selectedColor: Colors.white,
+                        textColor: Colors.white70,
+                        iconColor: Colors.white70,
+                        leading: Icon(items[i].$1),
+                        title: Text(items[i].$2),
+                        onTap: () => onSelect(i),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            ListTile(
+              textColor: Colors.white,
+              leading: CircleAvatar(
+                  child: Text(username.isEmpty
+                      ? '?'
+                      : username[0].toUpperCase())),
+              title: Text(username, overflow: TextOverflow.ellipsis),
+              subtitle: Text(role,
+                  style: const TextStyle(color: Colors.white60)),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
     );
   }
 }

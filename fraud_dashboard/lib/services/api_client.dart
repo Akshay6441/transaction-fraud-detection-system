@@ -64,7 +64,17 @@ class ApiClient {
         if (note.isNotEmpty) 'note': note,
       }));
 
-  Future<Map<String, dynamic>> _send(String method, String path,
+  Future<List<FraudRule>> rules() async => [
+        for (final rule in await _send('GET', '/api/v1/rules') as List)
+          FraudRule.fromJson(rule as Map<String, dynamic>),
+      ];
+
+  Future<void> updateRule(String code, bool enabled, double threshold) async {
+    await _send('PUT', '/api/v1/rules/$code',
+        {'enabled': enabled, 'threshold': threshold});
+  }
+
+  Future<dynamic> _send(String method, String path,
       [Map<String, dynamic>? body]) async {
     final http.Response response;
     try {
@@ -81,7 +91,7 @@ class ApiClient {
       throw ApiException('Could not reach the server at $baseUrl');
     }
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      return jsonDecode(utf8.decode(response.bodyBytes));
     }
     throw ApiException(_errorMessage(response));
   }

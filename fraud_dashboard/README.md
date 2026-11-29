@@ -1,7 +1,7 @@
 # Fraud Dashboard
 
-Flutter web app for analysts: sign in, see totals and a 7-day chart, search flagged cases,
-approve or reject them, and (admin only) create demo transactions. It uses the Transaction API.
+Flutter web app: sign in, view the overview, review flagged cases with the reasons for each decision,
+see or change fraud rules, and (admin only) create test payments. It uses the Transaction API.
 
 ## Run with Docker
 

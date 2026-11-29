@@ -30,4 +30,4 @@ app:
   kafka:
     topic: transaction-events
   fraud:
-    high-amount-threshold: 50000
+    unused: true

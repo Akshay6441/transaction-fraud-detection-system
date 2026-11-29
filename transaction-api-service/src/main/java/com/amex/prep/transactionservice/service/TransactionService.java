@@ -30,6 +30,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -52,16 +53,24 @@ public class TransactionService {
                 .status(TransactionStatus.PENDING)
                 .createdAt(Instant.now())
                 .createdBy(createdBy)
+                .customerId(orDefault(request.getCustomerId(), request.getCardHolderName()).toLowerCase(Locale.ROOT))
+                .merchantCategory(orDefault(request.getMerchantCategory(), "OTHER"))
+                .deviceId(orDefault(request.getDeviceId(), null))
+                .country(orDefault(request.getCountry(), "IN"))
                 .build());
 
-        TransactionEvent event = new TransactionEvent(
-                saved.getId(),
-                saved.getCardHolderName(),
-                saved.getMerchantName(),
-                saved.getAmount(),
-                saved.getCurrency(),
-                saved.getCreatedAt(),
-                request.getFeatures());
+        TransactionEvent event = TransactionEvent.builder()
+                .transactionId(saved.getId())
+                .cardHolderName(saved.getCardHolderName())
+                .merchantName(saved.getMerchantName())
+                .amount(saved.getAmount())
+                .currency(saved.getCurrency())
+                .createdAt(saved.getCreatedAt())
+                .customerId(saved.getCustomerId())
+                .merchantCategory(saved.getMerchantCategory())
+                .deviceId(saved.getDeviceId())
+                .country(saved.getCountry())
+                .build();
         try {
             outboxEventRepository.save(new OutboxEvent(UUID.randomUUID().toString(), saved.getId(),
                     objectMapper.writeValueAsString(event), Instant.now(), null));
@@ -69,6 +78,10 @@ public class TransactionService {
             throw new IllegalStateException("Could not serialise transaction event", e);
         }
         return saved;
+    }
+
+    private static String orDefault(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.trim();
     }
 
     public Transaction getTransaction(String id) {

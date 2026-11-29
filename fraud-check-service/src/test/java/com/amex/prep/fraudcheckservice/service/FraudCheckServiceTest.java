@@ -1,63 +1,92 @@
 package com.amex.prep.fraudcheckservice.service;
 
 import com.amex.prep.fraudcheckservice.dto.TransactionEvent;
+import com.amex.prep.fraudcheckservice.model.FraudRule;
 import com.amex.prep.fraudcheckservice.model.TransactionStatus;
+import com.amex.prep.fraudcheckservice.repository.FraudRuleRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class FraudCheckServiceTest {
 
-    private final MlScoringClient client = mock(MlScoringClient.class);
-    private final FraudCheckService service = new FraudCheckService(client, new BigDecimal("50000"));
+    private final FraudRuleRepository rules = mock(FraudRuleRepository.class);
+    private final CustomerHistoryService histories = mock(CustomerHistoryService.class);
+    private final MlScoringClient model = mock(MlScoringClient.class);
+    private final FraudCheckService service =
+            new FraudCheckService(rules, histories, model, new ObjectMapper());
 
-    private TransactionEvent event(String amount) {
-        return new TransactionEvent("txn-1", "Akshay", "Diwali Bazaar", new BigDecimal(amount),
-                "INR", Instant.now(), Map.of("Time", 1.0));
-    }
-
-    private FraudDecision evaluate(String amount, MlScoringClient.Score score) {
-        TransactionEvent event = event(amount);
-        when(client.score(event)).thenReturn(Optional.ofNullable(score));
+    private FraudDecision evaluate(String amount, String country, CustomerHistory history,
+                                   Double probability, FraudRule... active) {
+        TransactionEvent event = TransactionEvent.builder()
+                .transactionId("txn-1").customerId("a").country(country)
+                .amount(new BigDecimal(amount)).createdAt(Instant.now()).build();
+        when(rules.findAll()).thenReturn(List.of(active));
+        when(histories.load(event)).thenReturn(history);
+        when(model.score(any())).thenReturn(Optional.ofNullable(probability)
+                .map(p -> new MlScoringClient.Score(p, List.of())));
         return service.evaluate(event);
     }
 
-    @Test
-    void highAmountIsFlagged_evenIfModelSaysClean() {
-        FraudDecision decision = evaluate("75000", new MlScoringClient.Score(0.01, false));
-
-        assertThat(decision.status()).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
+    private static FraudRule rule(String code, String threshold) {
+        return new FraudRule(code, true, new BigDecimal(threshold));
     }
 
-    @Test
-    void modelCanFlagSmallAmount() {
-        FraudDecision decision = evaluate("100", new MlScoringClient.Score(0.99, true));
-
-        assertThat(decision.status()).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
-        assertThat(decision.riskScore()).isEqualTo(0.99);
-        assertThat(decision.source()).isEqualTo("ML_AND_RULE");
-    }
+    private static final CustomerHistory NEW_CUSTOMER = new CustomerHistory(0, 0, 0, false);
 
     @Test
-    void fallsBackToRule_whenModelUnavailable() {
-        FraudDecision decision = evaluate("2500", null);
+    void approves_whenNoRuleTriggers() {
+        FraudDecision decision = evaluate("100", "IN", NEW_CUSTOMER, 0.01,
+                rule("HIGH_AMOUNT", "50000"), rule("MODEL_SCORE", "0.5"));
 
         assertThat(decision.status()).isEqualTo(TransactionStatus.APPROVED);
-        assertThat(decision.source()).isEqualTo("RULE");
+        assertThat(decision.source()).isEqualTo("MODEL_AND_RULES");
+    }
+
+    @Test
+    void usesConfiguredModelThreshold() {
+        FraudDecision decision = evaluate("100", "IN", NEW_CUSTOMER, 0.3, rule("MODEL_SCORE", "0.25"));
+
+        assertThat(decision.status()).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
+        assertThat(decision.reason()).contains("Model risk score");
+    }
+
+    @Test
+    void explainsEveryTriggeredRule() {
+        CustomerHistory history = new CustomerHistory(4, 5, 100, true);
+
+        FraudDecision decision = evaluate("20000", "US", history, null,
+                rule("VELOCITY", "3"), rule("AMOUNT_SPIKE", "5"),
+                rule("NEW_DEVICE", "10000"), rule("FOREIGN_COUNTRY", "5000"));
+
+        assertThat(decision.details()).contains(
+                "Rapid payments", "Unusual amount", "New device", "Foreign payment");
+        assertThat(decision.source()).isEqualTo("RULES");
         assertThat(decision.riskScore()).isNull();
+    }
+
+    @Test
+    void ignoresDisabledRules() {
+        FraudDecision decision = evaluate("90000", "IN", NEW_CUSTOMER, null,
+                new FraudRule("HIGH_AMOUNT", false, new BigDecimal("50000")));
+
+        assertThat(decision.status()).isEqualTo(TransactionStatus.APPROVED);
     }
 
     @Test
     void unreachableModelReturnsNoScore() {
         MlScoringClient unreachable = new MlScoringClient("http://localhost:1", "");
 
-        assertThat(unreachable.score(event("10"))).isEmpty();
+        assertThat(unreachable.score(new MlScoringClient.Features(
+                1, 1, 0, 1, false, false, "OTHER"))).isEmpty();
     }
 }

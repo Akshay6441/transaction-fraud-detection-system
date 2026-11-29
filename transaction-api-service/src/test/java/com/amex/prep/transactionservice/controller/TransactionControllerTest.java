@@ -5,6 +5,7 @@ import com.amex.prep.transactionservice.dto.ReviewRequest;
 import com.amex.prep.transactionservice.exception.InvalidReviewStateException;
 import com.amex.prep.transactionservice.model.Transaction;
 import com.amex.prep.transactionservice.model.TransactionStatus;
+import com.amex.prep.transactionservice.service.RuleService;
 import com.amex.prep.transactionservice.service.TransactionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +24,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(controllers = {TransactionController.class, AuthController.class})
+@WebMvcTest(controllers = {TransactionController.class, AuthController.class, RuleController.class})
 @Import(SecurityConfig.class)
 @WithMockUser(username = "admin", roles = "ADMIN")
 class TransactionControllerTest {
@@ -36,6 +37,9 @@ class TransactionControllerTest {
 
     @MockBean
     private TransactionService transactionService;
+
+    @MockBean
+    private RuleService ruleService;
 
     private Transaction transaction(TransactionStatus status) {
         return Transaction.builder().id("txn-1").status(status).build();
@@ -79,7 +83,7 @@ class TransactionControllerTest {
     void create_returns400_forBadInput() throws Exception {
         expectCreate("{\"cardHolderName\":\"A\",\"merchantName\":\"B\",\"currency\":\"INR\"}", 400);
         expectCreate(VALID.replace("INR", "rupees"), 400);
-        expectCreate(VALID.replace("}", ",\"features\":{\"V1\":1.0}}"), 400);
+        expectCreate(VALID.replace("}", ",\"merchantCategory\":\"UNKNOWN\"}"), 400);
         expectCreate("{not json", 400);
     }
 
@@ -118,6 +122,22 @@ class TransactionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"REJECTED\"}"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    @WithMockUser(roles = "ANALYST")
+    void analystCanReadRules_butNotChangeThem() throws Exception {
+        mockMvc.perform(get("/api/v1/rules")).andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/rules/HIGH_AMOUNT").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true,\"threshold\":1000}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ruleUpdate_validatesThreshold() throws Exception {
+        mockMvc.perform(put("/api/v1/rules/HIGH_AMOUNT").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true,\"threshold\":-5}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
