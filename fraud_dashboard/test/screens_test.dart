@@ -115,6 +115,35 @@ Object respond(String path) {
       'proposedFlagged': 4
     };
   }
+  if (path.endsWith('/custom-rules')) {
+    return [
+      {
+        'id': 1,
+        'name': 'A very long custom rule name that has to wrap on a phone',
+        'action': 'REJECT',
+        'enabled': true,
+        'createdBy': 'admin',
+        'conditions': [
+          {'field': 'AMOUNT', 'operator': 'GT', 'value': '1000'},
+          {'field': 'MERCHANT', 'operator': 'CONTAINS', 'value': 'coin'},
+        ]
+      }
+    ];
+  }
+  if (path.endsWith('/alerts')) {
+    return {
+      'open': 3,
+      'items': [
+        {
+          'id': 1,
+          'transactionId': txn['id'],
+          'severity': 'HIGH',
+          'message': 'INR 98765432 at a very long merchant name. Triggered: High amount',
+          'createdAt': '2026-01-01T10:00:00Z',
+        }
+      ]
+    };
+  }
   return txn;
 }
 
@@ -152,13 +181,22 @@ void main() {
       }
 
       for (final page in [
-        'Cases', 'Rules', 'Lists', 'New payment', 'Users', 'Audit log',
+        'Alerts', 'Cases', 'Rules', 'Lists', 'New payment', 'Users', 'Audit log',
         'Cases'
       ]) {
         await open(page);
       }
 
       await open('Rules');
+      await tester.ensureVisible(find.text('Create rule'));
+      await tester.tap(find.text('Create rule'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save rule'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(ActionChip).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(ActionChip).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Preview effect'));

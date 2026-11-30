@@ -169,4 +169,30 @@ status, text = call("GET", API + "/api/v1/rules", ANALYST)
 high = next(rule for rule in json.loads(text) if rule["code"] == "HIGH_AMOUNT")
 assert high["threshold"] == 50000, high
 
+# Custom rules, alerts and instant decisions.
+custom = API + "/api/v1/custom-rules"
+rule = {"name": "Forbidden shop", "action": "REJECT",
+        "conditions": [{"field": "MERCHANT", "operator": "CONTAINS", "value": "forbidden"}]}
+assert call("POST", custom, ANALYST, rule)[0] == 403
+status, text = call("POST", custom, ADMIN, rule)
+assert status == 201, (status, text)
+rejected = create(10, "Forbidden")
+assert rejected["status"] == "REJECTED" and "Custom: Forbidden shop" in rules_hit(rejected), rejected
+assert call("DELETE", custom + f"/{json.loads(text)['id']}", ADMIN)[0] == 204
+
+alerts = API + "/api/v1/alerts"
+found = json.loads(call("GET", alerts, ANALYST)[1])
+assert found["open"] > 0 and any(a["transactionId"] == rejected["id"] for a in found["items"]), found
+assert call("POST", alerts + f"/{found['items'][0]['id']}/acknowledge", ANALYST)[0] == 204
+assert json.loads(call("GET", alerts, ANALYST)[1])["open"] == found["open"] - 1
+assert call("POST", alerts + "/acknowledge-all", ANALYST)[0] == 204
+assert json.loads(call("GET", alerts, ANALYST)[1])["open"] == 0
+
+status, text = call("POST", API + "/api/v1/decisions", ADMIN, {
+    "cardHolderName": "Instant", "merchantName": "Instant Store", "amount": 99000, "currency": "INR"})
+assert status == 201 and json.loads(text)["status"] == "FLAGGED_FOR_REVIEW", (status, text)
+time.sleep(5)  # The queued event arrives too and must not create a second alert.
+assert json.loads(call("GET", alerts, ANALYST)[1])["open"] == 1
+assert call("POST", "http://localhost:8081/internal/decisions", body={})[0] == 401
+
 print("End-to-end test passed")

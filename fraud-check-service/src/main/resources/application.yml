@@ -36,6 +36,8 @@ spring:
         spring.json.value.default.type: com.amex.prep.fraudcheckservice.dto.TransactionEvent
 
 app:
+  # Shared with the transaction API for instant decisions; empty disables that endpoint.
+  internal-key: ${INTERNAL_API_KEY:}
   kafka:
     topic: transaction-events
   ml:

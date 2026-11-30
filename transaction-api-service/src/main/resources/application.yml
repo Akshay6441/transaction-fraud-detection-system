@@ -15,6 +15,7 @@ spring:
     hibernate:
       ddl-auto: validate # Flyway owns the schema
     show-sql: false
+    open-in-view: false
     properties:
       hibernate:
         format_sql: true
@@ -39,6 +40,10 @@ app:
     admin-password: ${APP_ADMIN_PASSWORD:}
     reset-admin-password: ${APP_RESET_ADMIN_PASSWORD:false}
     cors-origins: ${APP_CORS_ORIGINS:http://localhost:5000}
+  fraud:
+    # Used for instant decisions. Left empty, payments are decided through Kafka only.
+    url: ${FRAUD_URL:}
+    internal-key: ${INTERNAL_API_KEY:}
   rate-limit:
     requests-per-minute: ${APP_RATE_LIMIT:300}
 

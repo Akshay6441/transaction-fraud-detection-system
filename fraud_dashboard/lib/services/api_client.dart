@@ -56,7 +56,7 @@ class ApiClient {
       Txn.fromJson(await _send('GET', '/api/v1/transactions/$id'));
 
   Future<Txn> create(Map<String, dynamic> body) async =>
-      Txn.fromJson(await _send('POST', '/api/v1/transactions', body));
+      Txn.fromJson(await _send('POST', '/api/v1/decisions', body));
 
   Future<Txn> review(String id, String decision, String note) async =>
       Txn.fromJson(await _send('PATCH', '/api/v1/transactions/$id/review', {
@@ -129,6 +129,39 @@ class ApiClient {
   Future<RulePreview> previewRule(String code, double threshold) async =>
       RulePreview.fromJson(await _send(
           'GET', '/api/v1/rules/$code/preview?threshold=$threshold'));
+
+  Future<List<CustomRule>> customRules() async => [
+        for (final rule in await _send('GET', '/api/v1/custom-rules') as List)
+          CustomRule.fromJson(rule as Map<String, dynamic>),
+      ];
+
+  Future<void> addCustomRule(
+      String name, String action, List<RuleCondition> conditions) async {
+    await _send('POST', '/api/v1/custom-rules', {
+      'name': name,
+      'action': action,
+      'conditions': [for (final c in conditions) c.toJson()],
+    });
+  }
+
+  Future<void> enableCustomRule(int id, bool enabled) async {
+    await _send('PATCH', '/api/v1/custom-rules/$id?enabled=$enabled');
+  }
+
+  Future<void> deleteCustomRule(int id) async {
+    await _send('DELETE', '/api/v1/custom-rules/$id');
+  }
+
+  Future<AlertList> alerts({bool all = false}) async =>
+      AlertList.fromJson(await _send('GET', '/api/v1/alerts?all=$all'));
+
+  Future<void> acknowledgeAlert(int id) async {
+    await _send('POST', '/api/v1/alerts/$id/acknowledge');
+  }
+
+  Future<void> acknowledgeAllAlerts() async {
+    await _send('POST', '/api/v1/alerts/acknowledge-all');
+  }
 
   Future<dynamic> _send(String method, String path,
       [Map<String, dynamic>? body]) async {

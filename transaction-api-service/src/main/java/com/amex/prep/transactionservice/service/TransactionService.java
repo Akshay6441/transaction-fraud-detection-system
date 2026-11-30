@@ -60,7 +60,19 @@ public class TransactionService {
                 .country(orDefault(request.getCountry(), "IN"))
                 .build());
 
-        TransactionEvent event = TransactionEvent.builder()
+        TransactionEvent event = eventFor(saved);
+        try {
+            outboxEventRepository.save(new OutboxEvent(UUID.randomUUID().toString(), saved.getId(),
+                    objectMapper.writeValueAsString(event), Instant.now(), null));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialise transaction event", e);
+        }
+        audit.record(createdBy, "PAYMENT_CREATED", saved.getId(), null);
+        return saved;
+    }
+
+    public static TransactionEvent eventFor(Transaction saved) {
+        return TransactionEvent.builder()
                 .transactionId(saved.getId())
                 .cardHolderName(saved.getCardHolderName())
                 .merchantName(saved.getMerchantName())
@@ -72,14 +84,6 @@ public class TransactionService {
                 .deviceId(saved.getDeviceId())
                 .country(saved.getCountry())
                 .build();
-        try {
-            outboxEventRepository.save(new OutboxEvent(UUID.randomUUID().toString(), saved.getId(),
-                    objectMapper.writeValueAsString(event), Instant.now(), null));
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Could not serialise transaction event", e);
-        }
-        audit.record(createdBy, "PAYMENT_CREATED", saved.getId(), null);
-        return saved;
     }
 
     private static String orDefault(String value, String fallback) {

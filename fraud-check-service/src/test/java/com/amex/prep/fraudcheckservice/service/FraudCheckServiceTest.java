@@ -1,5 +1,7 @@
 package com.amex.prep.fraudcheckservice.service;
 
+import com.amex.prep.fraudcheckservice.model.CustomRule;
+import com.amex.prep.fraudcheckservice.repository.CustomRuleRepository;
 import com.amex.prep.fraudcheckservice.dto.TransactionEvent;
 import com.amex.prep.fraudcheckservice.model.FraudRule;
 import com.amex.prep.fraudcheckservice.model.ListEntry;
@@ -25,8 +27,9 @@ class FraudCheckServiceTest {
     private final CustomerHistoryService histories = mock(CustomerHistoryService.class);
     private final MlScoringClient model = mock(MlScoringClient.class);
     private final ListEntryRepository lists = mock(ListEntryRepository.class);
+    private final CustomRuleRepository custom = mock(CustomRuleRepository.class);
     private final FraudCheckService service =
-            new FraudCheckService(rules, histories, model, new ObjectMapper(), lists);
+            new FraudCheckService(rules, histories, model, new ObjectMapper(), lists, custom);
 
     private FraudDecision evaluate(String amount, String country, CustomerHistory history,
                                    Double probability, FraudRule... active) {
@@ -101,6 +104,18 @@ class FraudCheckServiceTest {
 
         assertThat(decision.status()).isEqualTo(TransactionStatus.APPROVED);
         assertThat(decision.source()).isEqualTo("ALLOW_LIST");
+    }
+
+    @Test
+    void customRuleCanRejectWhenAllConditionsMatch() {
+        when(custom.findByEnabledTrue()).thenReturn(List.of(new CustomRule(1L, "Abroad", """
+                [{"field":"AMOUNT","operator":"GT","value":"50"},
+                 {"field":"COUNTRY","operator":"EQ","value":"us"}]""", "REJECT", true)));
+
+        assertThat(evaluate("100", "US", NEW_CUSTOMER, null).status())
+                .isEqualTo(TransactionStatus.REJECTED);
+        assertThat(evaluate("100", "IN", NEW_CUSTOMER, null).status())
+                .isEqualTo(TransactionStatus.APPROVED);
     }
 
     @Test

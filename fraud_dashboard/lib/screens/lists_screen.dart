@@ -39,22 +39,9 @@ class _ListsScreenState extends State<ListsScreen> {
   }
 
   Future<void> _remove(ListItem item) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove from list?'),
-        content: Text(item.value),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Remove')),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (!await confirm(context, 'Remove from list?', item.value) || !mounted) {
+      return;
+    }
     await _run(() => widget.api.removeFromList(item.id));
   }
 

@@ -1,5 +1,6 @@
 package com.amex.prep.fraudcheckservice.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.amex.prep.fraudcheckservice.model.TransactionRecord;
 import com.amex.prep.fraudcheckservice.model.TransactionStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +18,21 @@ public interface TransactionRecordRepository extends JpaRepository<TransactionRe
 
     boolean existsByCustomerIdAndDeviceIdAndStatusAndIdNot(
             String customerId, String deviceId, TransactionStatus status, String id);
+
+    /** Writes a decision only while the payment is still pending, so the first one wins. */
+    @Modifying
+    @Query("update TransactionRecord t set t.status = :status, t.riskScore = :riskScore, "
+            + "t.decisionSource = :source, t.decisionReason = :reason, "
+            + "t.decisionDetails = :details, t.scoredAt = :scoredAt "
+            + "where t.id = :id and t.status = :expected")
+    int applyDecision(@Param("id") String id,
+                      @Param("expected") TransactionStatus expected,
+                      @Param("status") TransactionStatus status,
+                      @Param("riskScore") Double riskScore,
+                      @Param("source") String source,
+                      @Param("reason") String reason,
+                      @Param("details") String details,
+                      @Param("scoredAt") Instant scoredAt);
 
     @Query("select avg(t.amount) from TransactionRecord t "
             + "where t.customerId = :customerId and t.status = :status and t.id <> :id")

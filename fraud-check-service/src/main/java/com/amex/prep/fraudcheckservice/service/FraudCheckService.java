@@ -1,5 +1,9 @@
 package com.amex.prep.fraudcheckservice.service;
 
+import com.amex.prep.fraudcheckservice.model.CustomRule;
+import com.amex.prep.fraudcheckservice.repository.CustomRuleRepository;
+import lombok.extern.slf4j.Slf4j;
+import java.util.HashMap;
 import com.amex.prep.fraudcheckservice.dto.TransactionEvent;
 import com.amex.prep.fraudcheckservice.model.FraudRule;
 import com.amex.prep.fraudcheckservice.model.ListEntry;
@@ -23,6 +27,7 @@ import java.util.Optional;
 /** Applies the configured rules and the model; any triggered rule sends the payment to review. */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class FraudCheckService {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
@@ -32,6 +37,7 @@ public class FraudCheckService {
     private final MlScoringClient mlScoringClient;
     private final ObjectMapper objectMapper;
     private final ListEntryRepository listRepository;
+    private final CustomRuleRepository customRuleRepository;
 
     private record Triggered(String name, String detail) {
     }
@@ -99,6 +105,26 @@ public class FraudCheckService {
             }
         }
 
+        Map<String, Object> facts = new HashMap<>();
+        facts.put("AMOUNT", amount);
+        facts.put("HOUR", time.atZone(ZONE).getHour());
+        facts.put("RECENT_COUNT", history.recentCount());
+        facts.put("AMOUNT_RATIO", ratio);
+        facts.put("NEW_DEVICE", history.newDevice());
+        facts.put("COUNTRY", event.getCountry());
+        facts.put("CATEGORY", event.getMerchantCategory());
+        facts.put("MERCHANT", event.getMerchantName());
+        facts.put("CUSTOMER", event.getCustomerId());
+        boolean reject = false;
+        for (CustomRule rule : customRuleRepository.findByEnabledTrue()) {
+            List<CustomRuleMatcher.Condition> conditions = conditions(rule);
+            if (CustomRuleMatcher.matches(conditions, facts)) {
+                triggered.add(new Triggered("Custom: " + rule.getName(),
+                        CustomRuleMatcher.describe(conditions)));
+                reject |= "REJECT".equals(rule.getAction());
+            }
+        }
+
         String reason = triggered.isEmpty()
                 ? "No rule was triggered"
                 : "Triggered: " + String.join(", ", triggered.stream().map(Triggered::name).toList());
@@ -106,12 +132,27 @@ public class FraudCheckService {
             reason += " (model unavailable)";
         }
         List<MlScoringClient.Factor> factors = score.map(MlScoringClient.Score::reasons).orElse(null);
+        TransactionStatus status = triggered.isEmpty() ? TransactionStatus.APPROVED
+                : reject ? TransactionStatus.REJECTED : TransactionStatus.FLAGGED_FOR_REVIEW;
+        // The reason column holds 255 characters; the details keep the full list.
+        if (reason.length() > 255) {
+            reason = reason.substring(0, 252) + "...";
+        }
         return new FraudDecision(
-                triggered.isEmpty() ? TransactionStatus.APPROVED : TransactionStatus.FLAGGED_FOR_REVIEW,
+                status,
                 score.map(MlScoringClient.Score::probability).orElse(null),
                 score.isPresent() ? "MODEL_AND_RULES" : "RULES",
                 reason,
                 details(triggered, factors == null ? List.of() : factors));
+    }
+
+    private List<CustomRuleMatcher.Condition> conditions(CustomRule rule) {
+        try {
+            return List.of(objectMapper.readValue(rule.getConditions(), CustomRuleMatcher.Condition[].class));
+        } catch (JsonProcessingException e) {
+            log.warn("Skipping custom rule {} with unreadable conditions", rule.getId());
+            return List.of();
+        }
     }
 
     /** A list match decides immediately. If both lists match, the block list wins. */

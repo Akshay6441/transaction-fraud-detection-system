@@ -80,6 +80,8 @@ services:
       APP_ANALYST_PASSWORD: ${APP_ANALYST_PASSWORD:-}
       APP_RESET_ADMIN_PASSWORD: ${APP_RESET_ADMIN_PASSWORD:-false}
       APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost:5000}
+      FRAUD_URL: http://fraud-check-service:8081
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-${ML_API_KEY:-}}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health"]
       interval: 5s
@@ -113,6 +115,7 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       ML_API_URL: http://ml-api:8000
       ML_API_KEY: ${ML_API_KEY:-}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-${ML_API_KEY:-}}
     restart: on-failure
 
   ml-api:

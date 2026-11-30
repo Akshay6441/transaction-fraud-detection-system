@@ -1,5 +1,8 @@
 package com.amex.prep.transactionservice.controller;
 
+import com.amex.prep.transactionservice.repository.AlertRepository;
+import com.amex.prep.transactionservice.service.CustomRuleService;
+import com.amex.prep.transactionservice.service.DecisionClient;
 import com.amex.prep.transactionservice.config.SecurityConfig;
 import com.amex.prep.transactionservice.dto.ReviewRequest;
 import com.amex.prep.transactionservice.exception.InvalidReviewStateException;
@@ -38,7 +41,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = {TransactionController.class, AuthController.class, RuleController.class,
         UserController.class, AuditController.class,
-        ListController.class, NoteController.class})
+        ListController.class, NoteController.class,
+        CustomRuleController.class, AlertController.class, DecisionController.class})
 @Import({SecurityConfig.class, UserService.class})
 @WithMockUser(username = "admin", roles = "ADMIN")
 class TransactionControllerTest {
@@ -69,6 +73,15 @@ class TransactionControllerTest {
 
     @MockBean
     private AppUserRepository userRepository;
+
+    @MockBean
+    private CustomRuleService customRuleService;
+
+    @MockBean
+    private DecisionClient decisionClient;
+
+    @MockBean
+    private AlertRepository alertRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -202,6 +215,23 @@ class TransactionControllerTest {
         mockMvc.perform(post("/api/v1/transactions/txn-1/notes").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"note\":\" \"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void decision_returns202_whenItCannotBeMadeNow() throws Exception {
+        when(transactionService.createTransaction(any(), eq("admin")))
+                .thenReturn(transaction(TransactionStatus.PENDING));
+        mockMvc.perform(post("/api/v1/decisions").contentType(MediaType.APPLICATION_JSON).content(VALID))
+                .andExpect(status().isAccepted());
+    }
+
+    @Test
+    @WithMockUser(roles = "ANALYST")
+    void analystCannotCreateRulesOrDecisions_butCanReadAlerts() throws Exception {
+        mockMvc.perform(post("/api/v1/decisions").contentType(MediaType.APPLICATION_JSON).content(VALID))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/custom-rules/1")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/alerts")).andExpect(status().isOk());
     }
 
     @Test

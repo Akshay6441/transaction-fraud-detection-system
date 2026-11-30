@@ -40,6 +40,61 @@ IconData categoryIcon(String? category) => switch (category) {
       _ => Icons.storefront_outlined,
     };
 
+/// Asks the person to confirm a removal.
+Future<bool> confirm(BuildContext context, String title, String detail) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(detail),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Remove')),
+        ],
+      ),
+    ) ??
+    false;
+
+class Choice extends StatelessWidget {
+  final String label;
+  final String value;
+  final Map<String, String> options;
+  final ValueChanged<String> onChanged;
+  const Choice(
+      {super.key,
+      required this.label,
+      required this.value,
+      required this.options,
+      required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: InputDecorator(
+          decoration: InputDecoration(labelText: label),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              isDense: true,
+              items: [
+                for (final option in options.entries)
+                  DropdownMenuItem(
+                      value: option.key,
+                      child: Text(option.value,
+                          overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => onChanged(v!),
+            ),
+          ),
+        ),
+      );
+}
+
 class StatusChip extends StatelessWidget {
   final String status;
   const StatusChip(this.status, {super.key});

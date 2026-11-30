@@ -41,6 +41,9 @@ The sections about the ULB dataset below describe the separate `/score` model.
 
 - User accounts stored with BCrypt hashes, admin and analyst roles (HTTP Basic)
 - Allow and block lists for customers, devices and merchants (block wins), applied before the rules
+- Custom rules built in the dashboard, which can send a payment to review or reject it
+- In-app alerts for flagged and rejected payments
+- Instant decisions, with the Kafka queue as the fallback
 - Case notes that cannot be edited or deleted
 - Rule replay: preview a new limit against the last 30 days (up to the latest 5,000 payments)
 - Audit log of payments, reviews, rule and user changes, and failed sign-ins
@@ -85,6 +88,11 @@ Stop with `docker compose --profile apps down`.
 | `GET /api/v1/rules` | any | List fraud rules |
 | `PUT /api/v1/rules/{code}` | admin | Enable or disable a rule, change its limit |
 | `GET /api/v1/rules/{code}/preview?threshold=` | any | Estimate how many recent payments a limit would flag |
+| `POST /api/v1/decisions` | admin | Create a payment and return the decision in the same request (202 if queued) |
+| `GET`, `POST /api/v1/custom-rules` | any / admin | Your own rules (all conditions must match) |
+| `PATCH`, `DELETE /api/v1/custom-rules/{id}` | admin | Enable, disable or delete |
+| `GET /api/v1/alerts?all=` | any | Alerts for flagged and rejected payments |
+| `POST /api/v1/alerts/{id}/acknowledge`, `/acknowledge-all` | any | Mark alerts read |
 | `PUT /api/v1/auth/password` | any | Change your own password |
 | `GET`, `POST /api/v1/users` | admin | List or add users |
 | `PATCH /api/v1/users/{username}` | admin | Disable, change role or reset password |

@@ -112,6 +112,65 @@ class RulePreview {
         proposedFlagged = json['proposedFlagged'] as int;
 }
 
+class RuleCondition {
+  final String field;
+  final String operator;
+  final String value;
+  const RuleCondition(this.field, this.operator, this.value);
+
+  Map<String, String> toJson() =>
+      {'field': field, 'operator': operator, 'value': value};
+}
+
+class CustomRule {
+  final int id;
+  final String name;
+  final String action;
+  final bool enabled;
+  final List<RuleCondition> conditions;
+
+  CustomRule.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as int,
+        name = json['name'] as String,
+        action = json['action'] as String,
+        enabled = json['enabled'] as bool,
+        conditions = [
+          for (final c in json['conditions'] as List)
+            RuleCondition(c['field'] as String, c['operator'] as String,
+                c['value'] as String),
+        ];
+}
+
+class FraudAlert {
+  final int id;
+  final String transactionId;
+  final String severity;
+  final String message;
+  final bool open;
+  final DateTime? createdAt;
+
+  FraudAlert.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as int,
+        transactionId = json['transactionId'] as String,
+        severity = json['severity'] as String,
+        message = json['message'] as String,
+        open = json['acknowledgedAt'] == null,
+        createdAt =
+            DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal();
+}
+
+class AlertList {
+  final int open;
+  final List<FraudAlert> items;
+
+  AlertList.fromJson(Map<String, dynamic> json)
+      : open = json['open'] as int,
+        items = [
+          for (final item in json['items'] as List)
+            FraudAlert.fromJson(item as Map<String, dynamic>),
+        ];
+}
+
 class Txn {
   final String? customerId;
   final String? merchantCategory;

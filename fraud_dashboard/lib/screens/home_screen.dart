@@ -3,6 +3,7 @@ import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/form_dialog.dart';
+import 'alerts_screen.dart';
 import 'audit_screen.dart';
 import 'cases_screen.dart';
 import 'dashboard_screen.dart';
@@ -30,7 +31,27 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   int _refresh = 0;
 
-  void _select(int index) => setState(() => _index = index);
+  int _openAlerts = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _countAlerts();
+  }
+
+  Future<void> _countAlerts() async {
+    try {
+      final alerts = await widget.api.alerts();
+      if (mounted) setState(() => _openAlerts = alerts.open);
+    } on ApiException {
+      // The count is a convenience; the Alerts page reports errors.
+    }
+  }
+
+  void _select(int index) {
+    setState(() => _index = index);
+    _countAlerts();
+  }
 
   Future<void> _changePassword() async {
     final values = await askFor(
@@ -69,7 +90,12 @@ class _HomeScreenState extends State<HomeScreen> {
         Icons.dashboard_outlined,
         'Overview',
         (key) => DashboardScreen(
-            key: key, api: api, onViewCases: () => _select(1))
+            key: key, api: api, onViewCases: () => _select(2))
+      ),
+      (
+        Icons.notifications_none,
+        'Alerts',
+        (key) => AlertsScreen(key: key, api: api, onChanged: _countAlerts)
       ),
       (
         Icons.folder_open_outlined,
@@ -103,7 +129,10 @@ class _HomeScreenState extends State<HomeScreen> {
       IconButton(
         tooltip: 'Refresh',
         icon: const Icon(Icons.refresh),
-        onPressed: () => setState(() => _refresh++),
+        onPressed: () {
+          setState(() => _refresh++);
+          _countAlerts();
+        },
       ),
       IconButton(
         tooltip: 'Light or dark theme',
@@ -125,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Widget sidebar(ValueChanged<int> onSelect) => _Sidebar(
           items: items,
           selected: _index,
+          alerts: _openAlerts,
           onSelect: onSelect,
           username: widget.api.username,
           role: widget.api.isAdmin ? 'Administrator' : 'Analyst',
@@ -173,6 +203,7 @@ class _HomeScreenState extends State<HomeScreen> {
 class _Sidebar extends StatelessWidget {
   final List<(IconData, String)> items;
   final int selected;
+  final int alerts;
   final ValueChanged<int> onSelect;
   final String username;
   final String role;
@@ -180,6 +211,7 @@ class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.items,
     required this.selected,
+    required this.alerts,
     required this.onSelect,
     required this.username,
     required this.role,
@@ -224,6 +256,9 @@ class _Sidebar extends StatelessWidget {
                         iconColor: Colors.white70,
                         leading: Icon(items[i].$1),
                         title: Text(items[i].$2),
+                        trailing: items[i].$2 == 'Alerts' && alerts > 0
+                            ? Badge(label: Text('$alerts'))
+                            : null,
                         onTap: () => onSelect(i),
                       ),
                     ),

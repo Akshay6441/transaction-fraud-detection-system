@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/transaction.dart';
 import '../services/api_client.dart';
 import '../widgets/common.dart';
+import '../widgets/custom_rules_panel.dart';
 import '../widgets/rule_dialog.dart';
 
 class RulesScreen extends StatefulWidget {
@@ -45,6 +46,7 @@ class _RulesScreenState extends State<RulesScreen> {
           ? 'Changes apply to the next payment'
           : 'Only administrators can change rules',
       children: [
+        CustomRulesPanel(api: widget.api),
         AsyncView<List<FraudRule>>(
           future: _rules,
           onRetry: _reload,
