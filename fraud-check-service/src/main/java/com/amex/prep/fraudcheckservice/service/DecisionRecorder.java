@@ -36,7 +36,8 @@ public class DecisionRecorder {
             return;
         }
         boolean high = decision.status() == TransactionStatus.REJECTED
-                || decision.riskScore() != null && decision.riskScore() >= 0.5;
+                || decision.riskScore() != null && decision.riskScore() >= 0.5
+                || decision.reason().contains("Sanctions screening");
         String message = "INR " + event.getAmount().toPlainString() + " at "
                 + event.getMerchantName() + ". " + decision.reason();
         alerts.save(new Alert(null, event.getTransactionId(), high ? "HIGH" : "MEDIUM",

@@ -21,13 +21,19 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
 
     List<Transaction> findByStatusOrderByCreatedAtDesc(TransactionStatus status);
 
+    List<Transaction> findTop5000ByOrderByCreatedAtDesc();
+
+    /** Changes only the assignee, so a decision made at the same moment is not overwritten. */
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("update Transaction t set t.assignedTo = :assignee where t.id = :id")
+    int assign(@Param("id") String id, @Param("assignee") String assignee);
+
     /**
      * Updates only if the status still matches, so two reviewers cannot both decide.
      * Returns the number of rows changed (0 or 1).
      */
     @Transactional
-    List<Transaction> findTop5000ByOrderByCreatedAtDesc();
-
     @Modifying(clearAutomatically = true)
     @Query("update Transaction t set t.status = :decision, t.reviewedAt = :reviewedAt, "
             + "t.reviewedBy = :reviewedBy, t.reviewNote = :note "

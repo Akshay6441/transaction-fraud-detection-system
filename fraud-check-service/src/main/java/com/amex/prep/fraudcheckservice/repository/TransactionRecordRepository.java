@@ -19,6 +19,14 @@ public interface TransactionRecordRepository extends JpaRepository<TransactionRe
     boolean existsByCustomerIdAndDeviceIdAndStatusAndIdNot(
             String customerId, String deviceId, TransactionStatus status, String id);
 
+    /** Counts other customers who used any of the same details. Pass "" for a missing one. */
+    @Query("select count(distinct t.customerId) from TransactionRecord t "
+            + "where t.customerId <> :customer and (t.deviceId = :device or t.email = :email "
+            + "or t.phone = :phone or t.ipAddress = :ip)")
+    long otherCustomersSharing(@Param("customer") String customer, @Param("device") String device,
+                               @Param("email") String email, @Param("phone") String phone,
+                               @Param("ip") String ip);
+
     /** Writes a decision only while the payment is still pending, so the first one wins. */
     @Modifying
     @Query("update TransactionRecord t set t.status = :status, t.riskScore = :riskScore, "

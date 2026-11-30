@@ -12,6 +12,7 @@ dependencies:
   flutter:
     sdk: flutter
   # HTTP client — used by FraudApi to call the scoring endpoint
+  file_selector: ^1.0.3
   http: ^1.2.2
   # Typewriter / monospace fonts for the "fraud desk" aesthetic
   # Currency and number formatting

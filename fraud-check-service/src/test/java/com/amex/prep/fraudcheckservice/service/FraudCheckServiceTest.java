@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -28,8 +29,9 @@ class FraudCheckServiceTest {
     private final MlScoringClient model = mock(MlScoringClient.class);
     private final ListEntryRepository lists = mock(ListEntryRepository.class);
     private final CustomRuleRepository custom = mock(CustomRuleRepository.class);
+    private final SanctionsScreener screener = mock(SanctionsScreener.class);
     private final FraudCheckService service =
-            new FraudCheckService(rules, histories, model, new ObjectMapper(), lists, custom);
+            new FraudCheckService(rules, histories, model, new ObjectMapper(), lists, custom, screener);
 
     private FraudDecision evaluate(String amount, String country, CustomerHistory history,
                                    Double probability, FraudRule... active) {
@@ -116,6 +118,35 @@ class FraudCheckServiceTest {
                 .isEqualTo(TransactionStatus.REJECTED);
         assertThat(evaluate("100", "IN", NEW_CUSTOMER, null).status())
                 .isEqualTo(TransactionStatus.APPROVED);
+    }
+
+    @Test
+    void sanctionsMatchOverridesTheAllowList() {
+        when(lists.findBySubjectValueIn(any())).thenReturn(List.of(
+                new ListEntry(1L, "ALLOW", "CUSTOMER", "a")));
+        when(screener.match(any(), any(), anyDouble())).thenReturn(Optional.of("Name match"));
+
+        FraudDecision decision = evaluate("10", "IN", NEW_CUSTOMER, null, rule("SANCTIONS", "0.85"));
+
+        assertThat(decision.status()).isEqualTo(TransactionStatus.FLAGGED_FOR_REVIEW);
+        assertThat(decision.reason()).contains("Sanctions screening");
+    }
+
+    @Test
+    void screeningAllowsSmallSpellingDifferencesOnly() {
+        assertThat(SanctionsScreener.similarity("Petrov, Ivan Example", "ivan example petrov")).isEqualTo(1);
+        assertThat(SanctionsScreener.similarity("Ivan Exampel Petrov", "ivan example petrov"))
+                .isGreaterThan(0.85);
+        assertThat(SanctionsScreener.similarity("Asha Rao", "ivan example petrov")).isLessThan(0.5);
+    }
+
+    @Test
+    void recognisesThrowawayEmailsAndInventedPhones() {
+        assertThat(ContactChecks.disposableEmail("a@Mailinator.com")).isTrue();
+        assertThat(ContactChecks.disposableEmail("a@gmail.com")).isFalse();
+        assertThat(ContactChecks.suspiciousPhone("+919999999999")).isTrue();
+        assertThat(ContactChecks.suspiciousPhone("1234567890")).isTrue();
+        assertThat(ContactChecks.suspiciousPhone("+919848012345")).isFalse();
     }
 
     @Test

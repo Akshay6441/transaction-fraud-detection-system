@@ -171,7 +171,35 @@ class AlertList {
         ];
 }
 
+class EvidenceItem {
+  final int id;
+  final String fileName;
+  final int sizeBytes;
+  final String uploadedBy;
+
+  EvidenceItem.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as int,
+        fileName = json['fileName'] as String,
+        sizeBytes = json['sizeBytes'] as int,
+        uploadedBy = json['uploadedBy'] as String;
+}
+
+class ScreeningName {
+  final int id;
+  final String name;
+  final String source;
+
+  ScreeningName.fromJson(Map<String, dynamic> json)
+      : id = json['id'] as int,
+        name = json['name'] as String,
+        source = json['source'] as String;
+}
+
 class Txn {
+  final String? email;
+  final String? phone;
+  final String? ipAddress;
+  final String? assignedTo;
   final String? customerId;
   final String? merchantCategory;
   final String? deviceId;
@@ -194,7 +222,11 @@ class Txn {
   final DateTime? reviewedAt;
 
   Txn.fromJson(Map<String, dynamic> json)
-      : customerId = json['customerId'] as String?,
+      : email = json['email'] as String?,
+        phone = json['phone'] as String?,
+        ipAddress = json['ipAddress'] as String?,
+        assignedTo = json['assignedTo'] as String?,
+        customerId = json['customerId'] as String?,
         merchantCategory = json['merchantCategory'] as String?,
         deviceId = json['deviceId'] as String?,
         country = json['country'] as String?,

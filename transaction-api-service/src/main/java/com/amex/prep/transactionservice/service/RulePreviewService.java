@@ -34,6 +34,8 @@ import java.util.Set;
 public class RulePreviewService {
 
     private static final int DAYS = 30;
+    private static final Set<String> REPLAYABLE = Set.of("HIGH_AMOUNT", "VELOCITY", "AMOUNT_SPIKE",
+            "NEW_DEVICE", "FOREIGN_COUNTRY", "MODEL_SCORE");
 
     private final FraudRuleRepository rules;
     private final TransactionRepository transactions;
@@ -49,6 +51,9 @@ public class RulePreviewService {
     public RulePreview preview(String code, BigDecimal proposed) {
         FraudRule rule = rules.findById(code)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Rule not found: " + code));
+        if (!REPLAYABLE.contains(code)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Preview is not available for this rule");
+        }
         if (proposed.signum() <= 0
                 || code.equals("MODEL_SCORE") && proposed.compareTo(BigDecimal.ONE) > 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST,

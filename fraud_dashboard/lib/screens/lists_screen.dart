@@ -140,7 +140,14 @@ class _AddDialogState extends State<_AddDialog> {
                     isExpanded: true,
                     isDense: true,
                     items: [
-                      for (final type in ['CUSTOMER', 'DEVICE', 'MERCHANT'])
+                      for (final type in [
+                        'CUSTOMER',
+                        'DEVICE',
+                        'MERCHANT',
+                        'EMAIL',
+                        'PHONE',
+                        'IP'
+                      ])
                         DropdownMenuItem(
                             value: type, child: Text(titleCase(type))),
                     ],
@@ -153,7 +160,7 @@ class _AddDialogState extends State<_AddDialog> {
                 autofocus: true,
                 maxLength: 100,
                 decoration: const InputDecoration(
-                    labelText: 'Customer ID, device ID or merchant name'),
+                    labelText: 'Value to match'),
                 onChanged: (v) => _value = v,
               ),
               TextField(

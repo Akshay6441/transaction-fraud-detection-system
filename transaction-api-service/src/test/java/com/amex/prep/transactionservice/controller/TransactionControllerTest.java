@@ -1,5 +1,7 @@
 package com.amex.prep.transactionservice.controller;
 
+import com.amex.prep.transactionservice.service.CaseService;
+import com.amex.prep.transactionservice.service.SanctionsService;
 import com.amex.prep.transactionservice.repository.AlertRepository;
 import com.amex.prep.transactionservice.service.CustomRuleService;
 import com.amex.prep.transactionservice.service.DecisionClient;
@@ -42,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {TransactionController.class, AuthController.class, RuleController.class,
         UserController.class, AuditController.class,
         ListController.class, NoteController.class,
-        CustomRuleController.class, AlertController.class, DecisionController.class})
+        CustomRuleController.class, AlertController.class, DecisionController.class,
+        CaseController.class, SanctionsController.class})
 @Import({SecurityConfig.class, UserService.class})
 @WithMockUser(username = "admin", roles = "ADMIN")
 class TransactionControllerTest {
@@ -82,6 +85,12 @@ class TransactionControllerTest {
 
     @MockBean
     private AlertRepository alertRepository;
+
+    @MockBean
+    private CaseService caseService;
+
+    @MockBean
+    private SanctionsService sanctionsService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -232,6 +241,19 @@ class TransactionControllerTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/v1/custom-rules/1")).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/alerts")).andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "ANALYST")
+    void analystCannotChangeTheScreeningList() throws Exception {
+        mockMvc.perform(get("/api/v1/sanctions")).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/sanctions/1")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void create_returns400_forBadContactDetails() throws Exception {
+        expectCreate(VALID.replace("}", ",\"email\":\"not-an-email\"}"), 400);
+        expectCreate(VALID.replace("}", ",\"phone\":\"abc\"}"), 400);
     }
 
     @Test

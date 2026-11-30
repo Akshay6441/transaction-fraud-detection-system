@@ -28,4 +28,7 @@ public class TransactionEvent {
     private String merchantCategory;
     private String deviceId;
     private String country;
+    private String email;
+    private String phone;
+    private String ipAddress;
 }

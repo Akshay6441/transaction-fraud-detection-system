@@ -52,6 +52,18 @@ public class Transaction {
 
     private String country;
 
+    private String email;
+
+    @Column(length = 20)
+    private String phone;
+
+    @Column(length = 45)
+    private String ipAddress;
+
+    /** Username of the person working on this case. */
+    @Column(length = 50)
+    private String assignedTo;
+
     /** JSON describing triggered rules and model factors. */
     @Column(columnDefinition = "text")
     private String decisionDetails;

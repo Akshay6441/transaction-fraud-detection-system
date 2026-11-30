@@ -23,13 +23,24 @@ class _NewTransactionScreenState extends State<NewTransactionScreen> {
   final _merchant = TextEditingController();
   final _amount = TextEditingController();
   final _device = TextEditingController();
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _ip = TextEditingController();
   String _category = 'GROCERY';
   String _country = 'IN';
   bool _busy = false;
 
   @override
   void dispose() {
-    for (final c in [_holder, _merchant, _amount, _device]) {
+    for (final c in [
+      _holder,
+      _merchant,
+      _amount,
+      _device,
+      _email,
+      _phone,
+      _ip
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -42,6 +53,10 @@ class _NewTransactionScreenState extends State<NewTransactionScreen> {
       _merchant.text = merchant;
       _amount.text = amount;
       _device.text = device;
+      final risky = device.startsWith('unknown');
+      _email.text = risky ? 'quick@mailinator.com' : '';
+      _phone.text = risky ? '+919999999999' : '';
+      _ip.text = '';
       _category = category;
       _country = country;
     });
@@ -59,6 +74,9 @@ class _NewTransactionScreenState extends State<NewTransactionScreen> {
         'merchantCategory': _category,
         'country': _country,
         if (_device.text.trim().isNotEmpty) 'deviceId': _device.text.trim(),
+        if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
+        if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
+        if (_ip.text.trim().isNotEmpty) 'ipAddress': _ip.text.trim(),
       });
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -160,6 +178,10 @@ class _NewTransactionScreenState extends State<NewTransactionScreen> {
                     (v) => _category = v),
                 _choice('Country', _country, _countries, (v) => _country = v),
                 _field(_device, 'Device ID (optional)'),
+                _field(_email, 'Email (optional)',
+                    type: TextInputType.emailAddress),
+                _field(_phone, 'Phone (optional)', type: TextInputType.phone),
+                _field(_ip, 'IP address (optional)'),
                 FilledButton(
                   style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 18)),

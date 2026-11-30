@@ -3,6 +3,8 @@ import '../models/transaction.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/evidence_panel.dart';
+import '../widgets/form_dialog.dart';
 import '../widgets/notes_panel.dart';
 
 class CaseDetailScreen extends StatefulWidget {
@@ -65,18 +67,27 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
         Align(alignment: Alignment.centerLeft, child: StatusChip(txn.status)),
         const SizedBox(height: 16),
         LayoutBuilder(builder: (context, box) {
+          final assignment = _assignment(txn);
           final left = Column(children: [
             _why(txn),
             if (txn.needsReview) _review(),
             NotesPanel(api: widget.api, id: widget.id),
+            EvidencePanel(api: widget.api, id: widget.id),
           ]);
           final right = Column(children: [
             _risk(txn),
+            assignment,
             _facts(txn),
             _history(txn),
           ]);
           if (box.maxWidth < 760) {
-            return Column(children: [_risk(txn), left, _facts(txn), _history(txn)]);
+            return Column(children: [
+              _risk(txn),
+              assignment,
+              left,
+              _facts(txn),
+              _history(txn)
+            ]);
           }
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,6 +101,53 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
       ],
     );
   }
+
+  Future<void> _assign(String username) async {
+    try {
+      await widget.api.assign(widget.id, username);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+    if (mounted) _reload();
+  }
+
+  Future<void> _assignOther() async {
+    final values = await askFor(context,
+        title: 'Assign case', labels: ['Username'], action: 'Assign');
+    if (values == null || values[0].trim().isEmpty || !mounted) return;
+    await _assign(values[0].trim());
+  }
+
+  Widget _assignment(Txn txn) => Panel(
+        title: 'Assigned to',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(txn.assignedTo ?? 'Nobody'),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (txn.assignedTo != widget.api.username)
+                  OutlinedButton(
+                    onPressed: () => _assign(widget.api.username),
+                    child: const Text('Assign to me'),
+                  ),
+                TextButton(
+                  onPressed: _assignOther,
+                  child: const Text('Assign to someone'),
+                ),
+                if (txn.assignedTo != null)
+                  TextButton(
+                    onPressed: () => _assign(''),
+                    child: const Text('Unassign'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
 
   Widget _risk(Txn txn) {
     final score = txn.riskScore;
@@ -233,6 +291,9 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
         row('Category', titleCase(txn.merchantCategory ?? '')),
         row('Country', txn.country),
         row('Device', txn.deviceId),
+        row('Email', txn.email),
+        row('Phone', txn.phone),
+        row('IP address', txn.ipAddress),
         row('Reference', txn.id),
       ]),
     );

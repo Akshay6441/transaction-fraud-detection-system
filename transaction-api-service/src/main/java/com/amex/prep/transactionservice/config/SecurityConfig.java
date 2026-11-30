@@ -43,6 +43,8 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/custom-rules/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/custom-rules/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/sanctions").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/sanctions/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/users/**", "/api/v1/audit/**").hasRole("ADMIN")
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ANALYST", "ADMIN")

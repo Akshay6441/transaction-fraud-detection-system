@@ -24,10 +24,11 @@ class _CasesScreenState extends State<CasesScreen> {
   String? _status = 'FLAGGED_FOR_REVIEW';
   String _query = '';
   int _page = 0;
+  bool _mine = false;
   late Future<TxnPage> _result = _load();
 
-  Future<TxnPage> _load() =>
-      widget.api.search(status: _status, query: _query, page: _page);
+  Future<TxnPage> _load() => widget.api
+      .search(status: _status, query: _query, page: _page, mine: _mine);
 
   void _reload() => setState(() {
         _result = _load();
@@ -62,6 +63,15 @@ class _CasesScreenState extends State<CasesScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            FilterChip(
+              label: const Text('Assigned to me'),
+              selected: _mine,
+              onSelected: (on) {
+                _mine = on;
+                _page = 0;
+                _reload();
+              },
+            ),
             for (final status in _filters)
               ChoiceChip(
                 label: Text(status == null ? 'All' : statusLabel(status)),

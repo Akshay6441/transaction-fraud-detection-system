@@ -144,6 +144,21 @@ Object respond(String path) {
       ]
     };
   }
+  if (path.endsWith('/evidence')) {
+    return [
+      {
+        'id': 1,
+        'fileName': 'a-very-long-evidence-file-name-that-must-be-shortened.pdf',
+        'sizeBytes': 20480,
+        'uploadedBy': 'analyst'
+      }
+    ];
+  }
+  if (path.endsWith('/sanctions')) {
+    return [
+      {'id': 1, 'name': 'ivan example petrov', 'source': 'SAMPLE'}
+    ];
+  }
   return txn;
 }
 
@@ -181,7 +196,7 @@ void main() {
       }
 
       for (final page in [
-        'Alerts', 'Cases', 'Rules', 'Lists', 'New payment', 'Users', 'Audit log',
+        'Alerts', 'Cases', 'Rules', 'Lists', 'Screening', 'New payment', 'Users', 'Audit log',
         'Cases'
       ]) {
         await open(page);

@@ -17,7 +17,7 @@ public class ListEntry {
 
     public enum ListType { ALLOW, BLOCK }
 
-    public enum SubjectType { CUSTOMER, DEVICE, MERCHANT }
+    public enum SubjectType { CUSTOMER, DEVICE, MERCHANT, EMAIL, PHONE, IP }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

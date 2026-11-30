@@ -38,13 +38,22 @@ public class FraudCheckService {
     private final ObjectMapper objectMapper;
     private final ListEntryRepository listRepository;
     private final CustomRuleRepository customRuleRepository;
+    private final SanctionsScreener screener;
 
     private record Triggered(String name, String detail) {
     }
 
     public FraudDecision evaluate(TransactionEvent event) {
+        List<FraudRule> configured = ruleRepository.findAll();
+        Optional<Triggered> sanctioned = configured.stream()
+                .filter(r -> r.isEnabled() && r.getCode().equals("SANCTIONS"))
+                .findFirst()
+                .flatMap(r -> screener.match(event.getCardHolderName(), event.getMerchantName(),
+                        r.getThreshold().doubleValue()))
+                .map(detail -> new Triggered("Sanctions screening", detail));
         Optional<FraudDecision> listed = listDecision(event);
-        if (listed.isPresent()) {
+        // An allow-list entry does not excuse a name that needs sanctions review.
+        if (listed.isPresent() && (listed.get().status() == TransactionStatus.REJECTED || sanctioned.isEmpty())) {
             return listed.get();
         }
         CustomerHistory history = historyService.load(event);
@@ -58,8 +67,10 @@ public class FraudCheckService {
                 amount, time.atZone(ZONE).getHour(), history.recentCount(), ratio, history.newDevice(),
                 foreign, event.getMerchantCategory() == null ? "OTHER" : event.getMerchantCategory()));
 
+        long shared = historyService.sharedUsers(event);
         List<Triggered> triggered = new ArrayList<>();
-        for (FraudRule rule : ruleRepository.findAll()) {
+        sanctioned.ifPresent(triggered::add);
+        for (FraudRule rule : configured) {
             if (!rule.isEnabled()) {
                 continue;
             }
@@ -99,8 +110,26 @@ public class FraudCheckService {
                         triggered.add(new Triggered("Model risk score", String.format(Locale.ROOT,
                                 "Model probability %.0f%% reached the %.0f%% limit",
                                 s.probability() * 100, limit * 100))));
+                case "DISPOSABLE_EMAIL" -> {
+                    if (ContactChecks.disposableEmail(event.getEmail()) && amount > limit) {
+                        triggered.add(new Triggered("Disposable email",
+                                "Throwaway email address and amount above INR " + limitText));
+                    }
+                }
+                case "FAKE_PHONE" -> {
+                    if (ContactChecks.suspiciousPhone(event.getPhone()) && amount > limit) {
+                        triggered.add(new Triggered("Suspicious phone number",
+                                "Number looks invented and amount above INR " + limitText));
+                    }
+                }
+                case "SHARED_CONTACT" -> {
+                    if (shared >= limit) {
+                        triggered.add(new Triggered("Shared contact details",
+                                "Device, email, phone or IP also used by " + shared + " other customers"));
+                    }
+                }
                 default -> {
-                    // A rule this version does not know about.
+                    // Sanctions are handled above; unknown codes are ignored.
                 }
             }
         }
@@ -115,6 +144,9 @@ public class FraudCheckService {
         facts.put("CATEGORY", event.getMerchantCategory());
         facts.put("MERCHANT", event.getMerchantName());
         facts.put("CUSTOMER", event.getCustomerId());
+        facts.put("EMAIL_DOMAIN", ContactChecks.domain(event.getEmail()));
+        facts.put("IP_ADDRESS", event.getIpAddress());
+        facts.put("SHARED_USERS", shared);
         boolean reject = false;
         for (CustomRule rule : customRuleRepository.findByEnabledTrue()) {
             List<CustomRuleMatcher.Condition> conditions = conditions(rule);
@@ -161,6 +193,9 @@ public class FraudCheckService {
         addSubject(subjects, "CUSTOMER", event.getCustomerId());
         addSubject(subjects, "DEVICE", event.getDeviceId());
         addSubject(subjects, "MERCHANT", event.getMerchantName());
+        addSubject(subjects, "EMAIL", event.getEmail());
+        addSubject(subjects, "PHONE", event.getPhone());
+        addSubject(subjects, "IP", event.getIpAddress());
         if (subjects.isEmpty()) {
             return Optional.empty();
         }

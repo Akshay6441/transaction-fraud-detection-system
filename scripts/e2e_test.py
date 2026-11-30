@@ -75,7 +75,7 @@ assert call("OPTIONS", API + "/api/v1/rules/HIGH_AMOUNT", headers={
     "Origin": WEB, "Access-Control-Request-Method": "PUT",
     "Access-Control-Request-Headers": "authorization,content-type"})[0] == 200
 status, text = call("GET", API + "/api/v1/rules", ANALYST)
-assert status == 200 and len(json.loads(text)) == 6, text
+assert status == 200 and len(json.loads(text)) == 10, text
 
 small = create(800, "Normal", merchantCategory="GROCERY", deviceId="phone-1")
 assert small["status"] == "APPROVED" and small["decisionSource"] == "MODEL_AND_RULES", small
@@ -194,5 +194,37 @@ assert status == 201 and json.loads(text)["status"] == "FLAGGED_FOR_REVIEW", (st
 time.sleep(5)  # The queued event arrives too and must not create a second alert.
 assert json.loads(call("GET", alerts, ANALYST)[1])["open"] == 1
 assert call("POST", "http://localhost:8081/internal/decisions", body={})[0] == 401
+
+# Sanctions screening and contact checks.
+listed = create(10, "Ivan Example Petrov")
+assert listed["status"] == "FLAGGED_FOR_REVIEW" and "Sanctions screening" in rules_hit(listed), listed
+contact = create(2000, "Temp", email="Quick@Mailinator.com", phone="+919999999999")
+assert {"Disposable email", "Suspicious phone number"} <= set(rules_hit(contact)), contact
+for name in ["Share One", "Share Two", "Share Three"]:
+    create(10, name, ipAddress="203.0.113.7")
+shared = create(10, "Share Four", ipAddress="203.0.113.7")
+assert "Shared contact details" in rules_hit(shared), shared
+assert call("POST", lists, ADMIN, {"listType": "BLOCK", "subjectType": "EMAIL", "value": "bad@example.com"})[0] == 201
+assert create(10, "Bad Email", email="bad@example.com")["status"] == "REJECTED"
+sanctions = API + "/api/v1/sanctions"
+assert call("POST", sanctions, ANALYST, {"names": ["x"], "source": "test"})[0] == 403
+status, text = call("POST", sanctions, ADMIN, {"names": ["Test Person", "test  person"], "source": "test"})
+assert status == 201 and json.loads(text)["added"] == 1, (status, text)
+
+# Case assignment and evidence.
+case = API + f"/api/v1/transactions/{listed['id']}"
+assert call("PUT", case + "/assignee", ANALYST, {"username": "nobody"})[0] == 400
+status, text = call("PUT", case + "/assignee", ANALYST, {"username": "analyst"})
+assert status == 200 and json.loads(text)["assignedTo"] == "analyst", (status, text)
+mine = API + "/api/v1/transactions/search?mine=true"
+assert json.loads(call("GET", mine, ANALYST)[1])["totalElements"] == 1
+assert json.loads(call("GET", mine, ADMIN)[1])["totalElements"] == 0
+content = base64.b64encode(b"%PDF-1.4 evidence").decode()
+status, text = call("POST", case + "/evidence", ANALYST, {"fileName": "../proof.pdf", "contentBase64": content})
+assert status == 201 and json.loads(text)["fileName"] == "proof.pdf", (status, text)
+status, found = call("GET", case + f"/evidence/{json.loads(text)['id']}", ADMIN)
+assert status == 200 and json.loads(found)["contentBase64"] == content, (status, found)
+assert len(json.loads(call("GET", case + "/evidence", ADMIN)[1])) == 1
+assert call("POST", case + "/evidence", ANALYST, {"fileName": "run.exe", "contentBase64": content})[0] == 400
 
 print("End-to-end test passed")

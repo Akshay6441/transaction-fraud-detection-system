@@ -29,8 +29,12 @@ public class RuleService {
     public FraudRule update(String code, RuleUpdateRequest request, String user) {
         FraudRule rule = repository.findById(code)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Rule not found: " + code));
-        if (code.equals("MODEL_SCORE") && request.getThreshold().compareTo(BigDecimal.ONE) > 0) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "The model score threshold cannot exceed 1");
+        if (code.equals("SANCTIONS") && request.getThreshold().compareTo(new BigDecimal("0.5")) < 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The name match limit cannot be below 0.5");
+        }
+        if ((code.equals("MODEL_SCORE") || code.equals("SANCTIONS"))
+                && request.getThreshold().compareTo(BigDecimal.ONE) > 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This limit cannot exceed 1");
         }
         rule.setEnabled(request.getEnabled());
         rule.setThreshold(request.getThreshold());

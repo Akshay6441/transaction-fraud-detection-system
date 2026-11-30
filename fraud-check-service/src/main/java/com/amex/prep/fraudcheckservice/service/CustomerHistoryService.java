@@ -29,4 +29,17 @@ public class CustomerHistoryService {
                         customer, event.getDeviceId(), TransactionStatus.APPROVED, id);
         return new CustomerHistory(recent, approved, average == null ? 0 : average, newDevice);
     }
+
+    /** How many other customers used this device, email, phone or IP address. */
+    public long sharedUsers(TransactionEvent event) {
+        if (event.getCustomerId() == null) {
+            return 0;
+        }
+        return repository.otherCustomersSharing(event.getCustomerId(), orEmpty(event.getDeviceId()),
+                orEmpty(event.getEmail()), orEmpty(event.getPhone()), orEmpty(event.getIpAddress()));
+    }
+
+    private static String orEmpty(String value) {
+        return value == null ? "" : value;
+    }
 }

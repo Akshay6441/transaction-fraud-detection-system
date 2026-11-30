@@ -35,8 +35,10 @@ public class TransactionController {
             @RequestParam(name = "status", required = false) TransactionStatus status,
             @RequestParam(name = "q", required = false) String q,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "20") int size) {
-        return transactionService.search(status, q, page, size);
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "mine", defaultValue = "false") boolean mine,
+            Principal principal) {
+        return transactionService.search(status, q, mine ? principal.getName() : null, page, size);
     }
 
     @GetMapping("/stats")

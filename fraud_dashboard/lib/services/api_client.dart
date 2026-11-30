@@ -41,12 +41,17 @@ class ApiClient {
   Future<Stats> stats() async =>
       Stats.fromJson(await _send('GET', '/api/v1/transactions/stats'));
 
-  Future<TxnPage> search({String? status, String query = '', int page = 0}) async {
+  Future<TxnPage> search(
+      {String? status,
+      String query = '',
+      int page = 0,
+      bool mine = false}) async {
     final params = <String, String>{
       'page': '$page',
       'size': '10',
       if (status != null) 'status': status,
       if (query.isNotEmpty) 'q': query,
+      if (mine) 'mine': 'true',
     };
     final path = Uri(path: '/api/v1/transactions/search', queryParameters: params);
     return TxnPage.fromJson(await _send('GET', path.toString()));
@@ -161,6 +166,45 @@ class ApiClient {
 
   Future<void> acknowledgeAllAlerts() async {
     await _send('POST', '/api/v1/alerts/acknowledge-all');
+  }
+
+  /// An empty username removes the assignment.
+  Future<void> assign(String id, String username) async {
+    await _send('PUT', '/api/v1/transactions/$id/assignee',
+        {'username': username});
+  }
+
+  Future<List<EvidenceItem>> evidence(String id) async => [
+        for (final item
+            in await _send('GET', '/api/v1/transactions/$id/evidence') as List)
+          EvidenceItem.fromJson(item as Map<String, dynamic>),
+      ];
+
+  Future<void> uploadEvidence(
+      String id, String fileName, List<int> bytes) async {
+    await _send('POST', '/api/v1/transactions/$id/evidence',
+        {'fileName': fileName, 'contentBase64': base64Encode(bytes)});
+  }
+
+  Future<List<int>> downloadEvidence(String id, int evidenceId) async {
+    final file = await _send(
+        'GET', '/api/v1/transactions/$id/evidence/$evidenceId');
+    return base64Decode(file['contentBase64'] as String);
+  }
+
+  Future<List<ScreeningName>> screeningNames() async => [
+        for (final item in await _send('GET', '/api/v1/sanctions') as List)
+          ScreeningName.fromJson(item as Map<String, dynamic>),
+      ];
+
+  Future<int> addScreeningNames(List<String> names, String source) async {
+    final result = await _send(
+        'POST', '/api/v1/sanctions', {'names': names, 'source': source});
+    return result['added'] as int;
+  }
+
+  Future<void> removeScreeningName(int id) async {
+    await _send('DELETE', '/api/v1/sanctions/$id');
   }
 
   Future<dynamic> _send(String method, String path,

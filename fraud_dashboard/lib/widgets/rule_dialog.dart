@@ -3,6 +3,16 @@ import '../models/transaction.dart';
 import '../services/api_client.dart';
 import 'common.dart';
 
+/// Rules that can be replayed over past payments.
+const _replayable = [
+  'HIGH_AMOUNT',
+  'VELOCITY',
+  'AMOUNT_SPIKE',
+  'NEW_DEVICE',
+  'FOREIGN_COUNTRY',
+  'MODEL_SCORE'
+];
+
 /// Edits a rule's limit. "Preview" shows the effect on recent payments before saving.
 /// Returns the new limit, or null if cancelled.
 class RuleDialog extends StatefulWidget {
@@ -72,11 +82,12 @@ class _RuleDialogState extends State<RuleDialog> {
                 }),
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _preview,
-                icon: const Icon(Icons.replay),
-                label: const Text('Preview effect'),
-              ),
+              if (_replayable.contains(widget.rule.code))
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _preview,
+                  icon: const Icon(Icons.replay),
+                  label: const Text('Preview effect'),
+                ),
               if (_result != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

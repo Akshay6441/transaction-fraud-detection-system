@@ -44,6 +44,11 @@ The sections about the ULB dataset below describe the separate `/score` model.
 - Custom rules built in the dashboard, which can send a payment to review or reject it
 - In-app alerts for flagged and rejected payments
 - Instant decisions, with the Kafka queue as the fallback
+- Case assignment, and evidence files (PDF, PNG, JPG, TXT, CSV) that cannot be changed or deleted
+- Name screening against an editable list. The starting names are invented; this is **not** an official
+  sanctions list
+- Local email, phone and IP checks (throwaway email domains, invented-looking numbers, details shared
+  between customers). No outside data provider is used
 - Case notes that cannot be edited or deleted
 - Rule replay: preview a new limit against the last 30 days (up to the latest 5,000 payments)
 - Audit log of payments, reviews, rule and user changes, and failed sign-ins
@@ -93,6 +98,10 @@ Stop with `docker compose --profile apps down`.
 | `PATCH`, `DELETE /api/v1/custom-rules/{id}` | admin | Enable, disable or delete |
 | `GET /api/v1/alerts?all=` | any | Alerts for flagged and rejected payments |
 | `POST /api/v1/alerts/{id}/acknowledge`, `/acknowledge-all` | any | Mark alerts read |
+| `PUT /api/v1/transactions/{id}/assignee` | any | Assign or unassign a case |
+| `GET`, `POST /api/v1/transactions/{id}/evidence` | any | List or add evidence files (JSON, base64; 2 MB, 5 files) |
+| `GET /api/v1/transactions/{id}/evidence/{evidenceId}` | any | Download a file |
+| `GET`, `POST /api/v1/sanctions`, `DELETE /api/v1/sanctions/{id}` | any / admin | Screening list |
 | `PUT /api/v1/auth/password` | any | Change your own password |
 | `GET`, `POST /api/v1/users` | admin | List or add users |
 | `PATCH /api/v1/users/{username}` | admin | Disable, change role or reset password |

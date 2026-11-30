@@ -1,5 +1,6 @@
 package com.amex.prep.transactionservice.dto;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -43,4 +44,14 @@ public class TransactionRequest {
 
     @Pattern(regexp = "[A-Z]{2}", message = "country must be a 2-letter code such as IN")
     private String country;
+
+    @Email(message = "email is not valid")
+    @Size(max = 255)
+    private String email;
+
+    @Pattern(regexp = "\\+?[0-9]{6,15}", message = "phone must be 6 to 15 digits, optionally starting with +")
+    private String phone;
+
+    @Pattern(regexp = "[0-9a-fA-F:.]{3,45}", message = "ipAddress is not valid")
+    private String ipAddress;
 }

@@ -58,6 +58,10 @@ public class TransactionService {
                 .merchantCategory(orDefault(request.getMerchantCategory(), "OTHER"))
                 .deviceId(orDefault(request.getDeviceId(), null))
                 .country(orDefault(request.getCountry(), "IN"))
+                .email(request.getEmail() == null || request.getEmail().isBlank() ? null
+                        : request.getEmail().trim().toLowerCase(Locale.ROOT))
+                .phone(orDefault(request.getPhone(), null))
+                .ipAddress(orDefault(request.getIpAddress(), null))
                 .build());
 
         TransactionEvent event = eventFor(saved);
@@ -83,6 +87,9 @@ public class TransactionService {
                 .merchantCategory(saved.getMerchantCategory())
                 .deviceId(saved.getDeviceId())
                 .country(saved.getCountry())
+                .email(saved.getEmail())
+                .phone(saved.getPhone())
+                .ipAddress(saved.getIpAddress())
                 .build();
     }
 
@@ -103,11 +110,15 @@ public class TransactionService {
         return transactionRepository.findAll();
     }
 
-    public PageResponse<Transaction> search(TransactionStatus status, String text, int page, int size) {
+    public PageResponse<Transaction> search(TransactionStatus status, String text, String assignee,
+                                            int page, int size) {
         Specification<Transaction> filter = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (status != null) {
                 predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (assignee != null) {
+                predicates.add(cb.equal(root.get("assignedTo"), assignee));
             }
             if (text != null && !text.isBlank()) {
                 String escaped = text.trim().toLowerCase()

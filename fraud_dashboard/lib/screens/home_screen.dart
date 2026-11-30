@@ -10,6 +10,7 @@ import 'dashboard_screen.dart';
 import 'lists_screen.dart';
 import 'new_transaction_screen.dart';
 import 'rules_screen.dart';
+import 'screening_screen.dart';
 import 'users_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -104,6 +105,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       (Icons.tune, 'Rules', (key) => RulesScreen(key: key, api: api)),
       (Icons.rule, 'Lists', (key) => ListsScreen(key: key, api: api)),
+      (
+        Icons.person_search_outlined,
+        'Screening',
+        (key) => ScreeningScreen(key: key, api: api)
+      ),
       if (api.isAdmin) ...[
         (
           Icons.add_card_outlined,

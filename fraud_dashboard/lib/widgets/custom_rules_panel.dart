@@ -13,8 +13,17 @@ const _fields = {
   'CATEGORY': 'Category',
   'MERCHANT': 'Merchant name',
   'CUSTOMER': 'Customer ID',
+  'EMAIL_DOMAIN': 'Email domain',
+  'IP_ADDRESS': 'IP address',
+  'SHARED_USERS': 'Other customers sharing details',
 };
-const _numeric = ['AMOUNT', 'HOUR', 'RECENT_COUNT', 'AMOUNT_RATIO'];
+const _numeric = [
+  'AMOUNT',
+  'HOUR',
+  'RECENT_COUNT',
+  'AMOUNT_RATIO',
+  'SHARED_USERS'
+];
 const _yesNo = ['NEW_DEVICE'];
 const _operators = {
   'GT': 'is more than',

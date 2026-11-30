@@ -34,6 +34,15 @@ public class TransactionRecord {
     private String deviceId;
 
     @Column(insertable = false, updatable = false)
+    private String email;
+
+    @Column(insertable = false, updatable = false)
+    private String phone;
+
+    @Column(insertable = false, updatable = false)
+    private String ipAddress;
+
+    @Column(insertable = false, updatable = false)
     private BigDecimal amount;
 
     @Column(insertable = false, updatable = false)

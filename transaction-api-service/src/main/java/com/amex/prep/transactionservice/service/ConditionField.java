@@ -12,7 +12,10 @@ public enum ConditionField {
     COUNTRY(Kind.TEXT),
     CATEGORY(Kind.TEXT),
     MERCHANT(Kind.TEXT),
-    CUSTOMER(Kind.TEXT);
+    CUSTOMER(Kind.TEXT),
+    EMAIL_DOMAIN(Kind.TEXT),
+    IP_ADDRESS(Kind.TEXT),
+    SHARED_USERS(Kind.NUMBER);
 
     public enum Kind {
         NUMBER(Set.of("GT", "GTE", "LT", "LTE", "EQ", "NEQ")),
