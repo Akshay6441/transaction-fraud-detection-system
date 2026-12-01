@@ -58,6 +58,7 @@ class FraudCheckServiceTest {
 
         assertThat(decision.status()).isEqualTo(TransactionStatus.APPROVED);
         assertThat(decision.source()).isEqualTo("MODEL_AND_RULES");
+        assertThat(decision.details()).contains("\"features\"", "\"txns_last_10_min\":0");
     }
 
     @Test

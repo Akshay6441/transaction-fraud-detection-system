@@ -24,6 +24,18 @@ void main() {
         throwsA(predicate((e) => '$e' == 'Wrong username or password')));
   });
 
+  test('a single sign-on session sends its token', () async {
+    final api = ApiClient.token(
+        username: 'sam',
+        token: 'abc',
+        client: MockClient((request) async {
+          expect(request.headers['Authorization'], 'Bearer abc');
+          return http.Response('{"username":"sam","roles":["ADMIN"]}', 200);
+        }));
+    await api.signIn();
+    expect(api.isAdmin, isTrue);
+  });
+
   test('search builds the query string', () async {
     final api = client((request) async {
       expect(request.url.queryParameters['q'], 'big store');

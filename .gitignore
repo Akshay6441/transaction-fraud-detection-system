@@ -32,6 +32,7 @@ application-local.yml
 # ── ML module ───────────────────────────────────────────────────────────────
 ml-module/data/
 ml-module/outputs/
+ml-module/serving/data/
 ml-module/**/__pycache__/
 ml-module/**/*.pyc
 ml-module/**/*.pyo

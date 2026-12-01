@@ -44,6 +44,21 @@ app:
     # Used for instant decisions. Left empty, payments are decided through Kafka only.
     url: ${FRAUD_URL:}
     internal-key: ${INTERNAL_API_KEY:}
+  # The model service, used to show the model version and to retrain it.
+  ml:
+    url: ${ML_API_URL:}
+    api-key: ${ML_API_KEY:}
+  # Single sign-on through any OpenID Connect provider. Off unless SSO_ENABLED is true.
+  sso:
+    enabled: ${SSO_ENABLED:false}
+    client-id: ${SSO_CLIENT_ID:fraud-desk-api}
+    client-secret: ${SSO_CLIENT_SECRET:}
+    # The browser opens the authorization address; this service calls the other two.
+    authorization-url: ${SSO_AUTHORIZATION_URL:http://localhost:8180/realms/fraud-desk/protocol/openid-connect/auth}
+    token-url: ${SSO_TOKEN_URL:http://localhost:8180/realms/fraud-desk/protocol/openid-connect/token}
+    jwks-url: ${SSO_JWKS_URL:http://localhost:8180/realms/fraud-desk/protocol/openid-connect/certs}
+    issuer: ${SSO_ISSUER:http://localhost:8180/realms/fraud-desk}
+    web-url: ${SSO_WEB_URL:http://localhost:5000}
   rate-limit:
     requests-per-minute: ${APP_RATE_LIMIT:300}
 

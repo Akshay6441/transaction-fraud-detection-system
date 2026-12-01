@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fraud_dashboard/screens/home_screen.dart';
 import 'package:fraud_dashboard/screens/login_screen.dart';
 import 'package:fraud_dashboard/services/api_client.dart';
+import 'package:fraud_dashboard/services/sso_service.dart';
 import 'package:fraud_dashboard/theme/app_theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -159,6 +160,17 @@ Object respond(String path) {
       {'id': 1, 'name': 'ivan example petrov', 'source': 'SAMPLE'}
     ];
   }
+  if (path.endsWith('/model')) {
+    return {
+      'fraudExamples': 12,
+      'genuineExamples': 30,
+      'model': {
+        'source': 'retrained',
+        'trained_at': '2026-01-01T10:00:00+00:00',
+        'examples': 42
+      }
+    };
+  }
   return txn;
 }
 
@@ -196,7 +208,7 @@ void main() {
       }
 
       for (final page in [
-        'Alerts', 'Cases', 'Rules', 'Lists', 'Screening', 'New payment', 'Users', 'Audit log',
+        'Alerts', 'Cases', 'Rules', 'Lists', 'Screening', 'Model', 'New payment', 'Users', 'Audit log',
         'Cases'
       ]) {
         await open(page);
@@ -236,11 +248,19 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(
         theme: buildAppTheme(Brightness.light),
-        home: LoginScreen(onSignedIn: (_) {}),
+        home: LoginScreen(
+          onSignedIn: (_) {},
+          sso: SsoService(
+            page: Uri.parse('http://localhost:5000/'),
+            client: MockClient(
+                (_) async => http.Response('{"enabled":true}', 200)),
+          ),
+        ),
       ));
       await tester.pumpAndSettle();
 
       expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Sign in with company account'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

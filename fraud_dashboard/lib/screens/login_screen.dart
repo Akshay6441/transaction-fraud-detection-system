@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../services/api_client.dart';
+import '../services/sso_service.dart';
 import '../theme/app_theme.dart';
 
 class LoginScreen extends StatefulWidget {
   final ValueChanged<ApiClient> onSignedIn;
-  const LoginScreen({super.key, required this.onSignedIn});
+  final SsoService? sso;
+  const LoginScreen({super.key, required this.onSignedIn, this.sso});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -16,6 +18,38 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _hidden = true;
   String? _error;
+  late final SsoService _sso = widget.sso ?? SsoService();
+  bool _ssoEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareSso();
+  }
+
+  /// Completes a returning single sign-on, otherwise checks whether to offer it.
+  Future<void> _prepareSso() async {
+    String? error =
+        _sso.rejected ? 'Single sign-on did not give access' : null;
+    try {
+      final api = await _sso.finish();
+      if (api != null) {
+        await api.signIn();
+        if (mounted) widget.onSignedIn(api);
+        return;
+      }
+    } on ApiException catch (e) {
+      error = e.message;
+    } catch (_) {
+      error = 'Single sign-on failed. Try again';
+    }
+    final enabled = await _sso.enabled();
+    if (!mounted) return;
+    setState(() {
+      _ssoEnabled = enabled;
+      _error ??= error;
+    });
+  }
 
   @override
   void dispose() {
@@ -102,6 +136,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 onPressed: _busy ? null : _signIn,
                 child: Text(_busy ? 'Signing in...' : 'Sign in'),
               ),
+              if (_ssoEnabled) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 18)),
+                  onPressed: _busy ? null : _sso.start,
+                  icon: const Icon(Icons.business_outlined),
+                  label: const Text('Sign in with company account'),
+                ),
+              ],
             ],
           ),
         ),

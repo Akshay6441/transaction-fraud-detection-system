@@ -82,6 +82,17 @@ services:
       APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost:5000}
       FRAUD_URL: http://fraud-check-service:8081
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-${ML_API_KEY:-}}
+      ML_API_URL: http://ml-api:8000
+      ML_API_KEY: ${ML_API_KEY:-}
+      # Single sign-on is off unless SSO_ENABLED=true. Defaults point at the keycloak service below.
+      SSO_ENABLED: ${SSO_ENABLED:-false}
+      SSO_CLIENT_ID: ${SSO_CLIENT_ID:-fraud-desk-api}
+      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+      SSO_AUTHORIZATION_URL: ${SSO_AUTHORIZATION_URL:-http://localhost:8180/realms/fraud-desk/protocol/openid-connect/auth}
+      SSO_TOKEN_URL: ${SSO_TOKEN_URL:-http://keycloak:8080/realms/fraud-desk/protocol/openid-connect/token}
+      SSO_JWKS_URL: ${SSO_JWKS_URL:-http://keycloak:8080/realms/fraud-desk/protocol/openid-connect/certs}
+      SSO_ISSUER: ${SSO_ISSUER:-http://localhost:8180/realms/fraud-desk}
+      SSO_WEB_URL: ${SSO_WEB_URL:-http://localhost:5000}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health"]
       interval: 5s
@@ -128,6 +139,9 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       API_KEY: ${ML_API_KEY:-}
+      MODEL_DIR: /data
+    volumes:
+      - mldata:/data # keeps a retrained model across restarts
     restart: on-failure
 
   web:
@@ -140,5 +154,27 @@ services:
     ports:
       - "127.0.0.1:5000:80"
 
+  # Demo identity server for single sign-on:  docker compose --profile apps --profile sso up -d
+  # "start-dev" is for local use only.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: txn-keycloak
+    profiles: ["sso"]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      # Filled into sso/fraud-desk-realm.json when the realm is first imported.
+      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+      SSO_DEMO_PASSWORD: ${SSO_DEMO_PASSWORD:-}
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./sso/fraud-desk-realm.json:/opt/keycloak/data/import/fraud-desk-realm.json:ro
+
 volumes:
+  mldata:
   pgdata:

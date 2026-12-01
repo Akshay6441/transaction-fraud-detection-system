@@ -1,10 +1,15 @@
 """End-to-end test against the running Docker Compose stack (standard library only)."""
 import base64
+import html
+import http.client
 import json
 import os
+import re
+import secrets
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 API = "http://localhost:8080"
@@ -63,6 +68,40 @@ def rules_hit(transaction):
 def compose(*args, stdin=None):
     return subprocess.run(["docker", "compose", "exec", "-T", "kafka", *args], input=stdin,
                           capture_output=True, text=True, timeout=90, check=True).stdout
+
+
+def sso_sign_in(username, password):
+    """Walks through the sign-in like a browser. Returns the final dashboard address and verifier."""
+    verifier = secrets.token_urlsafe(32)
+    cookies = {}  # per server; the standard cookie jar would hold back Secure cookies on http
+    url, form = API + "/sso/start?verifier=" + verifier, None
+    for _ in range(12):
+        if url.startswith(WEB):
+            return url, verifier
+        parts = urllib.parse.urlsplit(url)
+        jar = cookies.setdefault(parts.netloc, {})
+        headers = {"Cookie": "; ".join(f"{k}={v}" for k, v in jar.items())}
+        if form:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        connection = http.client.HTTPConnection(parts.netloc, timeout=30)
+        connection.request("POST" if form else "GET", parts.path + ("?" + parts.query if parts.query else ""),
+                           form, headers)
+        response = connection.getresponse()
+        text = response.read().decode()
+        for name, value in response.getheaders():
+            if name.lower() == "set-cookie":
+                key, _, rest = value.partition("=")
+                jar[key] = rest.split(";")[0]
+        connection.close()
+        form = None
+        if response.status in (302, 303):
+            url = urllib.parse.urljoin(url, response.getheader("Location"))
+        else:
+            action = re.search(r'action="([^"]+)"', text)
+            assert response.status == 200 and action, (url, response.status, text[:500])
+            url = html.unescape(action.group(1))
+            form = urllib.parse.urlencode({"username": username, "password": password})
+    raise AssertionError("Too many redirects, last address " + url)
 
 
 wait_for("API health", lambda: call("GET", API + "/actuator/health")[0] == 200)
@@ -226,5 +265,48 @@ status, found = call("GET", case + f"/evidence/{json.loads(text)['id']}", ADMIN)
 assert status == 200 and json.loads(found)["contentBase64"] == content, (status, found)
 assert len(json.loads(call("GET", case + "/evidence", ADMIN)[1])) == 1
 assert call("POST", case + "/evidence", ANALYST, {"fileName": "run.exe", "contentBase64": content})[0] == 400
+
+# The model learns from analyst decisions.
+for i in range(20):
+    status, text = call("POST", API + "/api/v1/decisions", ADMIN, {
+        "cardHolderName": f"Review {i}", "merchantName": "Review Shop", "amount": 60000 + i,
+        "currency": "INR"})
+    assert status == 201 and json.loads(text)["status"] == "FLAGGED_FOR_REVIEW", (status, text)
+    status, text = call("PATCH", API + f"/api/v1/transactions/{json.loads(text)['id']}/review", ANALYST,
+                        {"decision": "REJECTED" if i % 2 else "APPROVED"})
+    assert status == 200, (status, text)
+model = API + "/api/v1/model"
+status, text = call("GET", model, ANALYST)
+info = json.loads(text)
+assert status == 200 and info["fraudExamples"] >= 10 and info["model"]["source"] == "built-in", text
+assert call("POST", model + "/retrain", ANALYST)[0] == 403
+request = urllib.request.Request(model + "/retrain", method="POST", headers={
+    "Authorization": "Basic " + base64.b64encode(":".join(ADMIN).encode()).decode()})
+with urllib.request.urlopen(request, timeout=150) as response:
+    report = json.loads(response.read())
+assert report["examples"] >= 20 and isinstance(report["accepted"], bool), report
+print("Retraining:", report["message"])
+assert call("POST", model + "/reset", ADMIN)[0] == 200
+
+# Single sign-on through the demo identity server.
+wait_for("sign-in server", lambda: call(
+    "GET", "http://localhost:8180/realms/fraud-desk/.well-known/openid-configuration")[0] == 200, 240)
+assert json.loads(call("GET", API + "/api/v1/auth/sso")[1]) == {"enabled": True}
+for name, role in [("sso-admin", "ADMIN"), ("sso-analyst", "ANALYST")]:
+    landed, verifier = sso_sign_in(name, os.environ["SSO_DEMO_PASSWORD"])
+    ticket = urllib.parse.parse_qs(urllib.parse.urlsplit(landed).query).get("sso")
+    assert ticket, landed
+    exchange = {"ticket": ticket[0], "verifier": verifier}
+    status, text = call("POST", API + "/api/v1/auth/sso/session", body=exchange)
+    assert status == 200 and json.loads(text)["username"] == name, (status, text)
+    bearer = {"Authorization": "Bearer " + json.loads(text)["token"]}
+    assert call("POST", API + "/api/v1/auth/sso/session", body=exchange)[0] == 401
+    status, text = call("GET", me, headers=bearer)
+    assert status == 200 and json.loads(text)["roles"] == [role], (status, text)
+    expected = 200 if role == "ADMIN" else 403
+    assert call("GET", users, headers=bearer)[0] == expected
+    assert call("DELETE", API + "/api/v1/auth/sso/session", headers=bearer)[0] == 204
+    assert call("GET", me, headers=bearer)[0] == 401
+assert call("PATCH", users + "/sso-analyst", ADMIN, {"password": "a-new-password"})[0] == 409
 
 print("End-to-end test passed")

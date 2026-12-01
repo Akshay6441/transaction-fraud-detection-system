@@ -62,9 +62,13 @@ jobs:
       APP_ADMIN_PASSWORD: ci-admin-password
       APP_ANALYST_PASSWORD: ci-analyst-password
       ML_API_KEY: ci-ml-key
+      SSO_ENABLED: "true"
+      SSO_CLIENT_SECRET: ci-sso-client-secret
+      SSO_DEMO_PASSWORD: ci-sso-password
+      KEYCLOAK_ADMIN_PASSWORD: ci-keycloak-password
     steps:
       - uses: actions/checkout@v5
-      - run: docker compose --profile apps up -d --build
+      - run: docker compose --profile apps --profile sso up -d --build
       - run: python3 scripts/e2e_test.py
       - if: failure()
-        run: docker compose --profile apps logs --tail=150
+        run: docker compose --profile apps --profile sso logs --tail=150

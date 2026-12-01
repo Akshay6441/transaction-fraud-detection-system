@@ -195,6 +195,24 @@ class ScreeningName {
         source = json['source'] as String;
 }
 
+class ModelStatus {
+  final int fraudExamples;
+  final int genuineExamples;
+  /// False when the model service cannot be reached.
+  final bool available;
+  final bool retrained;
+  final String? trainedAt;
+  final int examplesUsed;
+
+  ModelStatus.fromJson(Map<String, dynamic> json)
+      : fraudExamples = json['fraudExamples'] as int,
+        genuineExamples = json['genuineExamples'] as int,
+        available = json['model'] != null,
+        retrained = json['model']?['source'] == 'retrained',
+        trainedAt = json['model']?['trained_at'] as String?,
+        examplesUsed = (json['model']?['examples'] ?? 0) as int;
+}
+
 class Txn {
   final String? email;
   final String? phone;

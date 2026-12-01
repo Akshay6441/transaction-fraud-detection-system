@@ -8,6 +8,7 @@ import 'audit_screen.dart';
 import 'cases_screen.dart';
 import 'dashboard_screen.dart';
 import 'lists_screen.dart';
+import 'model_screen.dart';
 import 'new_transaction_screen.dart';
 import 'rules_screen.dart';
 import 'screening_screen.dart';
@@ -110,6 +111,11 @@ class _HomeScreenState extends State<HomeScreen> {
         'Screening',
         (key) => ScreeningScreen(key: key, api: api)
       ),
+      (
+        Icons.psychology_outlined,
+        'Model',
+        (key) => ModelScreen(key: key, api: api)
+      ),
       if (api.isAdmin) ...[
         (
           Icons.add_card_outlined,
@@ -145,11 +151,12 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: const Icon(Icons.brightness_6_outlined),
         onPressed: widget.onToggleTheme,
       ),
-      IconButton(
-        tooltip: 'Change password',
-        icon: const Icon(Icons.key_outlined),
-        onPressed: _changePassword,
-      ),
+      if (!api.sso)
+        IconButton(
+          tooltip: 'Change password',
+          icon: const Icon(Icons.key_outlined),
+          onPressed: _changePassword,
+        ),
       IconButton(
         tooltip: 'Sign out',
         icon: const Icon(Icons.logout),

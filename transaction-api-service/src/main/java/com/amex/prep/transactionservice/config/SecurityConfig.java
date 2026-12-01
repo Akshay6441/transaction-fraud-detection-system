@@ -1,5 +1,8 @@
 package com.amex.prep.transactionservice.config;
 
+import com.amex.prep.transactionservice.service.SessionService;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,7 +22,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * HTTP Basic authentication with two roles. ADMIN can also create transactions.
+ * HTTP Basic for local accounts, or a session token after single sign-on. Two roles.
  * Use HTTPS for anything beyond local development.
  */
 @Configuration
@@ -27,14 +30,19 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, SessionService sessions,
+                                                   UserDetailsService users) throws Exception {
         http.csrf(csrf -> csrf.disable()) // stateless API without cookies
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(new BearerSessionFilter(sessions, users), BasicAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/sso").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/sso/session").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/model/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/transactions").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/rules/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/lists").hasRole("ADMIN")

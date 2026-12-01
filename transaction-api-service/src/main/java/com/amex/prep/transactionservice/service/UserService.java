@@ -64,6 +64,11 @@ public class UserService implements UserDetailsService {
         if (username.equals(actor) && (disables || changesRole)) {
             throw new ApiException(HttpStatus.CONFLICT, "You cannot disable or change your own role");
         }
+        if (SsoAccountService.MARKER.equals(user.getCreatedBy())
+                && (changesRole || request.getPassword() != null)) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Role and password of this account are managed by single sign-on");
+        }
         List<String> changes = new ArrayList<>();
         if (request.getEnabled() != null && request.getEnabled() != user.isEnabled()) {
             user.setEnabled(request.getEnabled());

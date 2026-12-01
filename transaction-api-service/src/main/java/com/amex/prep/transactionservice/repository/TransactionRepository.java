@@ -23,6 +23,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
 
     List<Transaction> findTop5000ByOrderByCreatedAtDesc();
 
+    List<Transaction> findTop5000ByReviewedByIsNotNullOrderByReviewedAtDesc();
+
     /** Changes only the assignee, so a decision made at the same moment is not overwritten. */
     @Transactional
     @Modifying(clearAutomatically = true)

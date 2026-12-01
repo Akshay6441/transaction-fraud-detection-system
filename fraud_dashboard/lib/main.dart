@@ -40,7 +40,10 @@ class _FraudDeskAppState extends State<FraudDeskApp> {
           : HomeScreen(
               api: api,
               onToggleTheme: _toggleTheme,
-              onSignOut: () => setState(() => _api = null),
+              onSignOut: () {
+                api.signOut();
+                setState(() => _api = null);
+              },
             ),
     );
   }

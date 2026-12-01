@@ -41,7 +41,8 @@ IconData categoryIcon(String? category) => switch (category) {
     };
 
 /// Asks the person to confirm a removal.
-Future<bool> confirm(BuildContext context, String title, String detail) async =>
+Future<bool> confirm(BuildContext context, String title, String detail,
+        {String action = 'Remove'}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -53,7 +54,7 @@ Future<bool> confirm(BuildContext context, String title, String detail) async =>
               child: const Text('Cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Remove')),
+              child: Text(action)),
         ],
       ),
     ) ??

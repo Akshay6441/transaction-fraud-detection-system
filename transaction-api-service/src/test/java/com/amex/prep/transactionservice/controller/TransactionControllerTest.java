@@ -1,5 +1,7 @@
 package com.amex.prep.transactionservice.controller;
 
+import com.amex.prep.transactionservice.service.ModelService;
+import com.amex.prep.transactionservice.service.SessionService;
 import com.amex.prep.transactionservice.service.CaseService;
 import com.amex.prep.transactionservice.service.SanctionsService;
 import com.amex.prep.transactionservice.repository.AlertRepository;
@@ -45,8 +47,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         UserController.class, AuditController.class,
         ListController.class, NoteController.class,
         CustomRuleController.class, AlertController.class, DecisionController.class,
-        CaseController.class, SanctionsController.class})
-@Import({SecurityConfig.class, UserService.class})
+        CaseController.class, SanctionsController.class,
+        ModelController.class, SsoController.class})
+@Import({SecurityConfig.class, UserService.class, SessionService.class})
 @WithMockUser(username = "admin", roles = "ADMIN")
 class TransactionControllerTest {
 
@@ -91,6 +94,12 @@ class TransactionControllerTest {
 
     @MockBean
     private SanctionsService sanctionsService;
+
+    @MockBean
+    private ModelService modelService;
+
+    @Autowired
+    private SessionService sessionService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -254,6 +263,36 @@ class TransactionControllerTest {
     void create_returns400_forBadContactDetails() throws Exception {
         expectCreate(VALID.replace("}", ",\"email\":\"not-an-email\"}"), 400);
         expectCreate(VALID.replace("}", ",\"phone\":\"abc\"}"), 400);
+    }
+
+    @Test
+    @WithMockUser(roles = "ANALYST")
+    void analystCannotRetrainTheModel() throws Exception {
+        mockMvc.perform(post("/api/v1/model/retrain")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void singleSignOnStatusIsPublicButUnknownTokensAreRefused() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/sso"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer made-up"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void singleSignOnSessionTokenSignsIn() throws Exception {
+        when(userRepository.findById("sam")).thenReturn(Optional.of(
+                new AppUser("sam", "unused", Role.ANALYST, true, Instant.now(), "(sso)")));
+        String token = sessionService.redeem(sessionService.ticket("sam", "v"), "v")
+                .orElseThrow().token();
+
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("sam"))
+                .andExpect(jsonPath("$.roles[0]").value("ANALYST"));
     }
 
     @Test

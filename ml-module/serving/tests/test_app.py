@@ -80,3 +80,46 @@ def test_payment_model_ranks_risky_above_normal(client):
 
 def test_payment_rejects_unknown_category(client):
     assert client.post("/score/transaction", json=payment(category="X")).status_code == 422
+
+
+def decisions(count, **fraud_changes):
+    """Half genuine payments and half payments analysts rejected."""
+    examples = []
+    for i in range(count):
+        if i % 2:
+            examples.append(payment(amount=60000 + i, category="FASHION", is_fraud=True, **fraud_changes))
+        else:
+            examples.append(payment(amount=500 + i, is_fraud=False))
+    return {"examples": examples}
+
+
+def test_retraining_needs_enough_decisions(client):
+    response = client.post("/retrain", json=decisions(10))
+    assert response.status_code == 400
+    assert "at least 20" in response.json()["detail"]
+    one_sided = {"examples": [payment(is_fraud=False) for _ in range(30)]}
+    assert client.post("/retrain", json=one_sided).status_code == 400
+
+
+def test_retrain_then_reset(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(app_module, "MODEL_DIR", str(tmp_path))
+    before = client.post("/score/transaction", json=payment(amount=60001, category="FASHION")).json()
+
+    result = client.post("/retrain", json=decisions(60)).json()
+
+    assert result["accepted"], result
+    assert client.get("/model").json()["source"] == "retrained"
+    after = client.post("/score/transaction", json=payment(amount=60001, category="FASHION")).json()
+    assert after["fraud_probability"] > before["fraud_probability"]
+    assert (tmp_path / "model_txn_retrained.json").exists()
+
+    assert client.post("/model/reset").json()["source"] == "built-in"
+    again = client.post("/score/transaction", json=payment(amount=60001, category="FASHION")).json()
+    assert again == before
+    assert not (tmp_path / "model_txn_retrained.json").exists()
+
+
+def test_retrain_requires_api_key_when_configured(client, monkeypatch):
+    monkeypatch.setattr(app_module, "API_KEY", "secret")
+    assert client.post("/retrain", json=decisions(30)).status_code == 401
+    assert client.post("/model/reset").status_code == 401

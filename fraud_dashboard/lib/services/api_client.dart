@@ -20,6 +20,8 @@ class ApiClient {
   final String username;
   final String _authorization;
   final http.Client _http;
+  /// True after single sign-on: the password is managed by the identity provider.
+  final bool sso;
   List<String> roles = const [];
 
   ApiClient({
@@ -29,7 +31,41 @@ class ApiClient {
     http.Client? client,
   })  : _authorization =
             'Basic ${base64Encode(utf8.encode('$username:$password'))}',
-        _http = client ?? http.Client();
+        _http = client ?? http.Client(),
+        sso = false;
+
+  /// Uses the session token received after single sign-on.
+  ApiClient.token({
+    required this.username,
+    required String token,
+    this.baseUrl = defaultBaseUrl,
+    http.Client? client,
+  })  : _authorization = 'Bearer $token',
+        _http = client ?? http.Client(),
+        sso = true;
+
+  /// Ends a single sign-on session on the server. Password sign-in keeps nothing there.
+  Future<void> signOut() async {
+    if (!sso) return;
+    try {
+      await _send('DELETE', '/api/v1/auth/sso/session');
+    } on ApiException {
+      // The session also expires by itself.
+    }
+  }
+
+  Future<ModelStatus> modelStatus() async =>
+      ModelStatus.fromJson(await _send('GET', '/api/v1/model'));
+
+  /// Returns the model service's explanation of what it did.
+  Future<String> retrainModel() async {
+    final result = await _send('POST', '/api/v1/model/retrain', null, 150);
+    return result['message'] as String;
+  }
+
+  Future<void> resetModel() async {
+    await _send('POST', '/api/v1/model/reset');
+  }
 
   bool get isAdmin => roles.contains('ADMIN');
 
@@ -208,7 +244,7 @@ class ApiClient {
   }
 
   Future<dynamic> _send(String method, String path,
-      [Map<String, dynamic>? body]) async {
+      [Map<String, dynamic>? body, int seconds = 15]) async {
     final http.Response response;
     try {
       final request = http.Request(method, Uri.parse('$baseUrl$path'));
@@ -218,7 +254,7 @@ class ApiClient {
         request.body = jsonEncode(body);
       }
       response = await http.Response.fromStream(
-        await _http.send(request).timeout(const Duration(seconds: 15)),
+        await _http.send(request).timeout(Duration(seconds: seconds)),
       );
     } catch (e) {
       throw ApiException('Could not reach the server at $baseUrl');
@@ -232,8 +268,10 @@ class ApiClient {
 
   String _errorMessage(http.Response response) {
     switch (response.statusCode) {
-      case 401:
+      case 401 when !sso:
         return 'Wrong username or password';
+      case 401:
+        return 'Your session has ended. Sign in again';
       case 403:
         return 'Your role does not allow this action';
       case 429:

@@ -63,9 +63,10 @@ public class FraudCheckService {
                 ? amount / history.averageAmount() : 1.0;
         Instant time = event.getCreatedAt() == null ? Instant.now() : event.getCreatedAt();
 
-        Optional<MlScoringClient.Score> score = mlScoringClient.score(new MlScoringClient.Features(
+        MlScoringClient.Features features = new MlScoringClient.Features(
                 amount, time.atZone(ZONE).getHour(), history.recentCount(), ratio, history.newDevice(),
-                foreign, event.getMerchantCategory() == null ? "OTHER" : event.getMerchantCategory()));
+                foreign, event.getMerchantCategory() == null ? "OTHER" : event.getMerchantCategory());
+        Optional<MlScoringClient.Score> score = mlScoringClient.score(features);
 
         long shared = historyService.sharedUsers(event);
         List<Triggered> triggered = new ArrayList<>();
@@ -175,7 +176,7 @@ public class FraudCheckService {
                 score.map(MlScoringClient.Score::probability).orElse(null),
                 score.isPresent() ? "MODEL_AND_RULES" : "RULES",
                 reason,
-                details(triggered, factors == null ? List.of() : factors));
+                details(triggered, factors == null ? List.of() : factors, features));
     }
 
     private List<CustomRuleMatcher.Condition> conditions(CustomRule rule) {
@@ -213,7 +214,8 @@ public class FraudCheckService {
                     return new FraudDecision(
                             blocked ? TransactionStatus.REJECTED : TransactionStatus.APPROVED,
                             null, blocked ? "BLOCK_LIST" : "ALLOW_LIST", detail,
-                            details(blocked ? List.of(new Triggered(name, detail)) : List.of(), List.of()));
+                            details(blocked ? List.of(new Triggered(name, detail)) : List.of(),
+                                    List.of(), null));
                 });
     }
 
@@ -223,9 +225,17 @@ public class FraudCheckService {
         }
     }
 
-    private String details(List<Triggered> rules, List<MlScoringClient.Factor> factors) {
+    /** The model inputs are kept so that analyst decisions can be used for retraining. */
+    private String details(List<Triggered> rules, List<MlScoringClient.Factor> factors,
+                           MlScoringClient.Features features) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("rules", rules);
+        details.put("factors", factors);
+        if (features != null) {
+            details.put("features", features);
+        }
         try {
-            return objectMapper.writeValueAsString(Map.of("rules", rules, "factors", factors));
+            return objectMapper.writeValueAsString(details);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Could not serialise decision details", e);
         }

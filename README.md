@@ -34,12 +34,14 @@ Flutter web ──REST + login──▶ Transaction API ──▶ PostgreSQL (tr
 
 The application model is trained on **synthetic data** (ROC-AUC 0.918, PR-AUC 0.452; at 0.25 precision
 0.47 and recall 0.46; at 0.5 precision 0.69 and recall 0.24). These show it learned the data generator,
-not real-world accuracy. Retrain with `python src/train_transaction_model.py` in `ml-module`.
+not real-world accuracy. Rebuild the built-in model with `python src/train_transaction_model.py` in `ml-module`.
 The sections about the ULB dataset below describe the separate `/score` model.
 
 ## Features
 
 - User accounts stored with BCrypt hashes, admin and analyst roles (HTTP Basic)
+- Optional single sign-on with any OpenID Connect provider (see below)
+- Model retraining from analyst decisions, with a safety check and a way back to the built-in model
 - Allow and block lists for customers, devices and merchants (block wins), applied before the rules
 - Custom rules built in the dashboard, which can send a payment to review or reject it
 - In-app alerts for flagged and rejected payments
@@ -57,6 +59,46 @@ The sections about the ULB dataset below describe the separate `/score` model.
 - Transactional outbox, idempotent consumer, retries and a dead-letter topic
 - Flyway migrations, health endpoints, metrics and Swagger UI
 - Unit tests, an end-to-end test on real Kafka and PostgreSQL, and GitHub Actions
+
+## Learning from analyst decisions
+
+Every scored payment keeps the inputs the model saw. When an analyst approves or rejects a case, that
+becomes a labelled example. On the **Model** page an admin can retrain once there are at least 20
+reviewed payments (5 or more of each kind).
+
+The new model is trained on the synthetic data plus three quarters of the reviewed payments. It is used
+only if it predicts the held-back quarter better than the current model **and** stays close to the
+built-in model on synthetic data. "Use built-in model" undoes it.
+
+Limits: analysts mostly see flagged payments, so the examples are not a fair sample of all payments, and
+a few dozen examples prove very little. Real use needs far more data and proper model validation.
+
+## Single sign-on (optional)
+
+The API signs users in through any OpenID Connect provider. A demo [Keycloak](https://www.keycloak.org)
+server is included for local use.
+
+1. Add to `.env`, with your own values:
+
+   ```text
+   SSO_ENABLED=true
+   SSO_CLIENT_SECRET=a-long-random-secret
+   SSO_DEMO_PASSWORD=a-password-for-the-demo-users
+   KEYCLOAK_ADMIN_PASSWORD=a-password-for-keycloak
+   ```
+
+2. Run `docker compose --profile apps --profile sso up -d --build` and wait about a minute.
+3. Open http://localhost:5000, choose **Sign in with company account**, and use `sso-admin` or
+   `sso-analyst` with the `SSO_DEMO_PASSWORD`.
+
+The demo realm is imported only when the Keycloak container is first created. After changing its
+passwords or secret, recreate it:
+`docker compose --profile sso up -d --force-recreate keycloak`.
+
+The provider decides the role: `fraud-admin` or `fraud-analyst` in a `roles` claim of the ID token.
+An outside account can never take over a local account with the same name. For another provider, set the
+`SSO_*` values shown in `docker-compose.yml`. Sessions last 8 hours and end when the API restarts.
+Signing out of Fraud Desk does not sign you out of the identity provider.
 
 ## Quick start
 
@@ -102,6 +144,8 @@ Stop with `docker compose --profile apps down`.
 | `GET`, `POST /api/v1/transactions/{id}/evidence` | any | List or add evidence files (JSON, base64; 2 MB, 5 files) |
 | `GET /api/v1/transactions/{id}/evidence/{evidenceId}` | any | Download a file |
 | `GET`, `POST /api/v1/sanctions`, `DELETE /api/v1/sanctions/{id}` | any / admin | Screening list |
+| `GET /api/v1/model`, `POST /api/v1/model/retrain`, `POST /api/v1/model/reset` | any / admin / admin | Model in use and retraining |
+| `GET /api/v1/auth/sso`, `GET /sso/start`, `POST`, `DELETE /api/v1/auth/sso/session` | public / signed in to end | Single sign-on |
 | `PUT /api/v1/auth/password` | any | Change your own password |
 | `GET`, `POST /api/v1/users` | admin | List or add users |
 | `PATCH /api/v1/users/{username}` | admin | Disable, change role or reset password |

@@ -17,6 +17,8 @@ dependencies:
   # Typewriter / monospace fonts for the "fraud desk" aesthetic
   # Currency and number formatting
   intl: ^0.19.0
+  shared_preferences: ^2.3.0
+  url_launcher: ^6.3.0
 
 dev_dependencies:
   flutter_test:
